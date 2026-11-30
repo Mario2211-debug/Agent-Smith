@@ -10,12 +10,17 @@ Run the same task with OpenRouter.
         --task-file cache/mbpp_task_407.json --output cache/mbpp_solution_mcp_hy4.json \
         --model-name tencent/hy4-flash --provider-url https://openrouter.ai/api/v1
 
-Validate the 120B solution and its metrics with the local Python sandbox.
-    uv run --project moulinette moulinette_eval validate mbpp \
-        cache/mbpp_task_407.json cache/mbpp_solution_mcp_120b.json --mbpp-backend sandbox
+On macOS, start Docker Desktop before running the validation or the exam below.
+DOCKER_HOST gives the moulinette the path to the Docker Desktop socket.
 
-Run the five-task MBPP exam with GPT-OSS 120B and local sandbox validation.
-    bash exams/exam_mbpp.sh --student-path . --moulinette-path moulinette \
+Validate the 120B solution and its metrics.
+    DOCKER_HOST="unix://$HOME/.docker/run/docker.sock" \
+        uv run --project moulinette moulinette_eval validate mbpp \
+        cache/mbpp_task_407.json cache/mbpp_solution_mcp_120b.json
+
+Run the five-task MBPP exam with GPT-OSS 120B.
+    DOCKER_HOST="unix://$HOME/.docker/run/docker.sock" \
+        bash exams/exam_mbpp.sh --student-path . --moulinette-path moulinette \
         --env-file .env --model-name openai/gpt-oss-120b \
         --provider-url https://api.groq.com/openai/v1
 """
