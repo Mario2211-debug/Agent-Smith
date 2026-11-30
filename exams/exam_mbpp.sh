@@ -185,7 +185,7 @@ for i in $(seq 1 $TOTAL); do
         # Validate solution
         cd "$MOULINETTE_PATH"
         echo "Validating solution..."
-        VALIDATE_OUTPUT=$(uv run moulinette_eval validate mbpp "$TASK_FILE" "$SOLUTION_FILE" --mbpp-backend sandbox 2>&1) && VALIDATE_SUCCESS=1 || VALIDATE_SUCCESS=0
+        VALIDATE_OUTPUT=$(uv run moulinette_eval validate mbpp "$TASK_FILE" "$SOLUTION_FILE" 2>&1) && VALIDATE_SUCCESS=1 || VALIDATE_SUCCESS=0
         echo "$VALIDATE_OUTPUT" >> "$TASK_DIR/stdout.log"
 
         if [ $VALIDATE_SUCCESS -eq 1 ]; then
