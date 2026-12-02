@@ -10,19 +10,19 @@ Run the same task with OpenRouter.
         --task-file cache/mbpp_task_407.json --output cache/mbpp_solution_mcp_hy4.json \
         --model-name tencent/hy4-flash --provider-url https://openrouter.ai/api/v1
 
-On macOS, start Docker Desktop before running the validation or the exam below.
+On macOS, start Docker Desktop before running the exams below.
 DOCKER_HOST gives the moulinette the path to the Docker Desktop socket.
 
-Validate the 120B solution and its metrics.
+Run the standard five-task MBPP exam with GPT-OSS 120B.
     DOCKER_HOST="unix://$HOME/.docker/run/docker.sock" \
-        uv run --project moulinette moulinette_eval validate mbpp \
-        cache/mbpp_task_407.json cache/mbpp_solution_mcp_120b.json
+        bash exams/exam_mbpp.sh --student-path . --moulinette-path moulinette --env-file .env \
+        --model-name openai/gpt-oss-120b --provider-url https://api.groq.com/openai/v1
 
-Run the five-task MBPP exam with GPT-OSS 120B.
+Run the standard three-task SWE-bench exam with HY4 Flash via OpenRouter.
     DOCKER_HOST="unix://$HOME/.docker/run/docker.sock" \
-        bash exams/exam_mbpp.sh --student-path . --moulinette-path moulinette \
-        --env-file .env --model-name openai/gpt-oss-120b \
-        --provider-url https://api.groq.com/openai/v1
+        PATH="/opt/homebrew/opt/coreutils/libexec/gnubin:$PATH" \
+        bash exams/exam_swebench.sh --student-path . --moulinette-path moulinette --env-file .env \
+        --model-name tencent/hy4-flash --provider-url https://openrouter.ai/api/v1
 """
 import argparse
 import ast
@@ -65,16 +65,29 @@ SYSTEM_PROMPT = (
     "locally in a persistent sandbox. Write run_tests and final_answer as normal "
     "Python calls inside that block. Do not emit API tool calls.\n\n"
     "The sandbox already defines run_tests and final_answer. Never redefine them "
-    "or write your own tests. Put the requested function only inside the string code. "
+    "and put the requested function only inside the string code. "
     "Keep the solution short, with no comments or docstrings.\n\n"
-    "Example testing step when public tests are available:\n"
+    "When public tests are available, every response that writes or revises a "
+    "solution must assign the complete source to code and end the same Python "
+    "block with print(run_tests(code)).\n"
+    "Example testing step:\n"
     "```python\ncode = 'def add(a, b): return a + b'\n"
     "print(run_tests(code))\n```\n\n"
-    "Wait for the observation. If the tests fail, update code and retest. "
-    "If they pass, your entire next response is:\n"
+    "If the task is ambiguous or has an important edge case, you may add a new "
+    "test case that the public tests do not cover. Pass it as a list of assertion "
+    "strings using the optional tests argument:\n"
+    "```python\nprint(run_tests(code, tests=[\"assert add(-2, 1) == -1\"]))\n```\n"
+    "Passing tests= runs only those assertions. If public tests are available, "
+    "run run_tests(code) separately on the exact code you intend to submit.\n\n"
+    "Never call run_tests and final_answer in the same response.\n"
+    "After calling run_tests, end your response and wait for the test observation. "
+    "If the tests fail, update code and retest. "
+    "Once the public tests pass, reuse the existing code variable from the persistent "
+    "sandbox. Do not rewrite, redefine, or reassign the tested solution. "
+    "Your entire next response is:\n"
     "```python\nfinal_answer(code)\n```\n"
     "Pass the source string to final_answer, never the function object. "
-    "If there are no public tests, define code and call final_answer(code) in the same block."
+    "If there are no public tests, you may skip the public test step."
 )
 MODELS = {
     "https://api.groq.com/openai/v1": {
@@ -349,19 +362,23 @@ class MBPPRunner:
         )
 
     def agent_cycle(self) -> SolutionOutput:
-        prompt = self.build_prompt()
+        base_prompt = self.build_prompt()
+        observations: list[str] = []
         solution = output = ""
         passed = False
         with Sandbox(mcp=self.mcp) as sandbox:
             for attempt in range(1, self.max_iterations + 1):
+                prompt = "\n\n".join([base_prompt, *observations])
                 result = self.run_attempt(attempt, prompt, sandbox)
                 if result.solution:
                     solution = result.solution
                 passed, output = result.passed, result.output
                 if result.completed and not passed:
+                    code = self.steps[-1].sandbox_input or "No Python block was executed."
+                    observation = f"Previous Python block:\n{code}\n\nObservation:\n{output}"
                     if result.parsing_feedback:
-                        prompt += f"\n{result.parsing_feedback}"
-                    prompt += f"\nObservation:\n{output}"
+                        observation = f"{result.parsing_feedback}\n{observation}"
+                    observations.append(observation)
                 if result.stop:
                     break
                 if passed:
