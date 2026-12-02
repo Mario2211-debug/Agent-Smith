@@ -8,13 +8,14 @@ from structures import ModelResponse
 class OpenRouterAPI:
     def __init__(self, model_name: str, provider_url: str = "https://openrouter.ai/api/v1"):
         self.model_name = model_name
-        self.api_key1 = os.environ.get("OPENROUTER_API_KEY1")
-        self.api_key2 = os.environ.get("OPENROUTER_API_KEY2")
-        initial_key = self.api_key1 or self.api_key2
-        if not initial_key:
-            raise SystemExit("Set OPENROUTER_API_KEY1 or OPENROUTER_API_KEY2 before running.")
+        self.api_key1 = os.environ.get("OPENROUTER_API_KEY1", "").strip()
+        self.api_key2 = os.environ.get("OPENROUTER_API_KEY2", "").strip()
+        if not self.api_key1 or not self.api_key2 or self.api_key1 == self.api_key2:
+            raise SystemExit(
+                "Set OPENROUTER_API_KEY1 and OPENROUTER_API_KEY2 to two distinct keys before running."
+            )
 
-        self.client = OpenAI(api_key=initial_key, base_url=provider_url, timeout=30.0, max_retries=0)
+        self.client = OpenAI(api_key=self.api_key1, base_url=provider_url, timeout=30.0, max_retries=0)
 
     def use_first_key(self) -> bool:
         if not self.api_key1 or self.client.api_key == self.api_key1:
