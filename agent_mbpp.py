@@ -15,6 +15,7 @@ DOCKER_HOST gives the moulinette the path to the Docker Desktop socket.
 
 Run the standard five-task MBPP exam with GPT-OSS 120B.
     DOCKER_HOST="unix://$HOME/.docker/run/docker.sock" \
+        PATH="/opt/homebrew/opt/coreutils/libexec/gnubin:$PATH" \
         bash exams/exam_mbpp.sh --student-path . --moulinette-path moulinette --env-file .env \
         --model-name openai/gpt-oss-120b --provider-url https://api.groq.com/openai/v1
 
@@ -22,7 +23,7 @@ Run the standard three-task SWE-bench exam with HY4 Flash via OpenRouter.
     DOCKER_HOST="unix://$HOME/.docker/run/docker.sock" \
         PATH="/opt/homebrew/opt/coreutils/libexec/gnubin:$PATH" \
         bash exams/exam_swebench.sh --student-path . --moulinette-path moulinette --env-file .env \
-        --model-name tencent/hy4-flash --provider-url https://openrouter.ai/api/v1
+        --model-name openai/gpt-oss-120b --provider-url https://api.groq.com/openai/v1
 """
 import argparse
 import ast
@@ -41,6 +42,7 @@ from openai import APITimeoutError, RateLimitError
 from pydantic import ValidationError
 
 from src.APIs.groq import GroqAPI
+from src.APIs.nvidia import NVIDIA_URL, NvidiaAPI, NvidiaRequestError
 from src.APIs.openrouter import OpenRouterAPI
 from src.mcp.client import MCPClient
 from src.sandbox.result import ExecutionResult
@@ -90,13 +92,15 @@ SYSTEM_PROMPT = (
     "If there are no public tests, you may skip the public test step."
 )
 MODELS = {
+    "https://integrate.api.nvidia.com/v1": {
+        "thinkingmachines/inkling-2-mini",
+    },
     "https://api.groq.com/openai/v1": {
         "openai/gpt-oss-120b",
         "openai/gpt-oss-20b",
     },
     "https://openrouter.ai/api/v1": {
         "nvidia/nemotron-3.5-lightning:free",
-        "tencent/hy4-flash",
         "nvidia/nemotron-3-ultra-550b-a55b:free",
     },
 }
@@ -135,7 +139,7 @@ class SandboxExecution:
 
 
 class MBPPRunner:
-    def __init__(self, agent: GroqAPI | OpenRouterAPI,
+    def __init__(self, agent: GroqAPI | NvidiaAPI | OpenRouterAPI,
                  task: MBPPTaskInput,
                  client: MCPClient,
                  max_iterations: int = MAX_ATTEMPTS,):
@@ -326,7 +330,9 @@ class MBPPRunner:
         except Exception as error:
             print_diagnostic(f"Attempt {attempt} failed: {error}")
             output = str(error)
-            stop = isinstance(error, (RateLimitError, TimeoutError, TokenBudgetError))
+            stop = isinstance(
+                error, (RateLimitError, TimeoutError, TokenBudgetError, NvidiaRequestError)
+            )
 
         self.steps.append(StepMetrics(
             step=attempt,
@@ -417,6 +423,8 @@ def main():
     task = MBPPRunner.load_task(args.task_file)
     if args.provider_url == "https://api.groq.com/openai/v1":
         smith = GroqAPI(args.model_name, args.provider_url)
+    elif args.provider_url == NVIDIA_URL:
+        smith = NvidiaAPI(args.model_name, args.provider_url)
     else:
         smith = OpenRouterAPI(args.model_name, args.provider_url)
 

@@ -105,9 +105,11 @@ class DockerExecutor(Executor):
             RuntimeError: if Docker cannot start the container.
         """
         name = f"agent-smith-{uuid.uuid4().hex[:12]}"
+        command = ["docker", "run", "-d", "--name", name, "-w", root]
+        if image.rsplit("/", 1)[-1].startswith("sweb.eval.x86_64."):
+            command.extend(["--platform", "linux/amd64"])
         done = subprocess.run(
-            ["docker", "run", "-d", "--name", name, "-w", root, image,
-             "sleep", "infinity"], capture_output=True, text=True)
+            [*command, image, "sleep", "infinity"], capture_output=True, text=True)
         if done.returncode != 0:
             raise RuntimeError(f"docker run failed: {done.stderr.strip()}")
         return cls(name, root, owned=True)

@@ -138,7 +138,7 @@ for i in $(seq 1 $TOTAL); do
 
     # Dump random task
     echo "Dumping task..."
-    TEMP_TASK=$(mktemp "${TMPDIR:-/tmp}/agent-smith-mbpp.XXXXXX")
+    TEMP_TASK=$(mktemp --suffix=.json)
     cd "$MOULINETTE_PATH"
     uv run moulinette_eval dump mbpp --output "$TEMP_TASK"
 

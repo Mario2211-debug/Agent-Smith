@@ -1,7 +1,7 @@
 """MBPP tool: run a candidate solution against assert-based tests.
 
-The candidate runs in a separate ``python -I`` process with a timeout and a
-memory limit, so a broken solution cannot hang or crash the MCP server.
+The candidate runs with a timeout and a memory limit in a separate Python
+process on Linux or a Docker container on macOS.
 Each assertion is executed on its own so the report says exactly which
 tests fail and, for ``assert a == b`` tests, what value was produced.
 """
@@ -11,6 +11,7 @@ import resource
 import subprocess
 import sys
 from typing import List, Optional
+from uuid import uuid4
 
 TIMEOUT_SECONDS = 10
 MEMORY_LIMIT_BYTES = 256 * 1024 * 1024
@@ -53,6 +54,27 @@ def _limit_memory() -> None:
                        (MEMORY_LIMIT_BYTES, MEMORY_LIMIT_BYTES))
 
 
+def _run_candidate(payload: str) -> subprocess.CompletedProcess[str]:
+    options = dict(input=payload, capture_output=True, text=True,
+                   timeout=TIMEOUT_SECONDS)
+    if sys.platform != "darwin":
+        return subprocess.run(
+            [sys.executable, "-I", "-c", _RUNNER], **options,
+            preexec_fn=_limit_memory, env={"PATH": "/usr/bin:/bin"})
+
+    name = f"agent-smith-mbpp-{uuid4().hex}"
+    try:
+        return subprocess.run(
+            ["docker", "run", "--rm", "-i", "--name", name,
+             "--network", "none", "--memory", str(MEMORY_LIMIT_BYTES),
+             "--memory-swap", str(MEMORY_LIMIT_BYTES), "python:3.11-slim",
+             "python", "-I", "-c", _RUNNER], **options)
+    except subprocess.TimeoutExpired:
+        subprocess.run(["docker", "rm", "-f", name], capture_output=True,
+                       timeout=5)
+        raise
+
+
 def run_mbpp_tests(code: str, tests: List[str],
                    imports: Optional[List[str]] = None) -> str:
     """Run ``code`` against ``tests`` and return a readable report."""
@@ -61,10 +83,7 @@ def run_mbpp_tests(code: str, tests: List[str],
     payload = json.dumps({"code": code, "tests": tests,
                           "imports": imports or []})
     try:
-        done = subprocess.run(
-            [sys.executable, "-I", "-c", _RUNNER], input=payload,
-            capture_output=True, text=True, timeout=TIMEOUT_SECONDS,
-            preexec_fn=_limit_memory, env={"PATH": "/usr/bin:/bin"})
+        done = _run_candidate(payload)
     except subprocess.TimeoutExpired:
         return (f"FAILED: the tests did not finish within {TIMEOUT_SECONDS}"
                 " seconds (infinite loop or too slow).")

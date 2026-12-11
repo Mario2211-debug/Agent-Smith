@@ -40,14 +40,14 @@ Pull the exam images before the first run on Apple Silicon.
     DOCKER_DEFAULT_PLATFORM=linux/amd64 \
         uv run --project moulinette moulinette_eval warmup --benchmark swebench
 
-Run the three-task SWE-bench exam with OpenRouter. On macOS, the exam uses
+Run the three-task SWE-bench exam with NVIDIA. On macOS, the exam uses
 GNU mktemp from Homebrew coreutils. The model and provider can also be set to
 the Groq pair shown above.
     DOCKER_HOST="unix://$HOME/.docker/run/docker.sock" \
         PATH="/opt/homebrew/opt/coreutils/libexec/gnubin:$PATH" \
         bash exams/exam_swebench.sh --student-path . --moulinette-path moulinette \
-        --env-file .env --model-name tencent/hy4-flash \
-        --provider-url https://openrouter.ai/api/v1
+        --env-file .env --model-name thinkingmachines/inkling-2-mini \
+        --provider-url https://integrate.api.nvidia.com/v1
 """
 import argparse
 import ast
@@ -66,6 +66,7 @@ from openai import APITimeoutError, RateLimitError
 from pydantic import ValidationError
 
 from src.APIs.groq import GroqAPI
+from src.APIs.nvidia import NVIDIA_URL, NvidiaAPI, NvidiaRequestError
 from src.APIs.openrouter import OpenRouterAPI
 from src.mcp.client import MCPClient
 from src.sandbox.result import ExecutionResult
@@ -79,7 +80,7 @@ INPUT_TOKEN_LIMIT = 300000
 OUTPUT_TOKEN_LIMIT = 10000
 TASK_TIME_LIMIT_SECONDS = 900.0
 RESULT_WRITE_MARGIN_SECONDS = 1.0
-API_TIMEOUT_SECONDS = 30.0
+API_TIMEOUT_SECONDS = 150.0
 ERROR_COLOR = "\033[31m"
 WARNING_COLOR = "\033[33m"
 RESET_COLOR = "\033[0m"
@@ -180,13 +181,15 @@ Call them as normal Python functions; each returns a string.
 - Each execution is limited to 30 s and 512 MB (MCP tool time is not counted).
 - Printed output is truncated after 10000 characters, tool results after 20000."""
 MODELS = {
+    "https://integrate.api.nvidia.com/v1": {
+        "thinkingmachines/inkling-2-mini",
+    },
     "https://api.groq.com/openai/v1": {
         "openai/gpt-oss-120b",
         "openai/gpt-oss-20b",
     },
     "https://openrouter.ai/api/v1": {
         "nvidia/nemotron-3.5-lightning:free",
-        "tencent/hy4-flash",
         "nvidia/nemotron-3-ultra-550b-a55b:free",
     },
 }
@@ -225,7 +228,7 @@ class SandboxExecution:
 
 
 class MBPPRunner:
-    def __init__(self, agent: GroqAPI | OpenRouterAPI,
+    def __init__(self, agent: GroqAPI | NvidiaAPI | OpenRouterAPI,
                  task: SWEBenchTaskInput,
                  client: MCPClient,
                  max_iterations: int = MAX_ATTEMPTS,):
@@ -325,7 +328,7 @@ class MBPPRunner:
             start_time = perf_counter()
             remaining = deadline - start_time
             if remaining <= 0:
-                raise TimeoutError("MBPP time budget exhausted.")
+                raise TimeoutError("SWE-bench time budget exhausted.")
 
             try:
                 if switched:
@@ -345,7 +348,7 @@ class MBPPRunner:
                 return response
             except APITimeoutError as error:
                 if remaining <= API_TIMEOUT_SECONDS or perf_counter() >= deadline:
-                    raise TimeoutError("MBPP time budget exhausted.") from error
+                    raise TimeoutError("SWE-bench time budget exhausted.") from error
                 raise
             except RateLimitError as e:
                 if metrics.retries >= MAX_RATE_LIMIT_RETRIES:
@@ -416,7 +419,9 @@ class MBPPRunner:
         except Exception as error:
             print_diagnostic(f"Attempt {attempt} failed: {error}")
             output = str(error)
-            stop = isinstance(error, (RateLimitError, TimeoutError, TokenBudgetError))
+            stop = isinstance(
+                error, (RateLimitError, TimeoutError, TokenBudgetError, NvidiaRequestError)
+            )
 
         self.steps.append(StepMetrics(
             step=attempt,
@@ -486,8 +491,8 @@ def main():
     parser.add_argument("--task-file", required=True, help="Path to the MBPP task JSON file")
     parser.add_argument("--output", required=True, help="Path to the output JSON file")
     parser.add_argument("--max-iterations", "--max_iterations", type=int, default=MAX_ATTEMPTS, help="Maximum number of attempts (1-10)")
-    parser.add_argument("--model-name", default="tencent/hy4-flash", help="Model name")
-    parser.add_argument("--provider-url", default="https://openrouter.ai/api/v1", help="Provider API URL")
+    parser.add_argument("--model-name", default="thinkingmachines/inkling-2-mini", help="Model name")
+    parser.add_argument("--provider-url", default="https://integrate.api.nvidia.com/v1", help="Provider API URL")
     args = parser.parse_args()
     if args.provider_url not in MODELS:
         parser.error(
@@ -507,6 +512,8 @@ def main():
     task = MBPPRunner.load_task(args.task_file)
     if args.provider_url == "https://api.groq.com/openai/v1":
         smith = GroqAPI(args.model_name, args.provider_url)
+    elif args.provider_url == NVIDIA_URL:
+        smith = NvidiaAPI(args.model_name, args.provider_url)
     else:
         smith = OpenRouterAPI(args.model_name, args.provider_url)
 
