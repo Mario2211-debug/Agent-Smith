@@ -15,7 +15,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import protocol  # noqa: E402
 from guard import INTERNAL_MODULES, Guard  # noqa: E402
 from runtime import (FILENAME, FinalAnswer, OutputCapture,  # noqa: E402
-                     ToolError, final_answer, format_error)
+                     ToolError, format_error)
+
 
 class Worker:
     """Owns the guard, the persistent namespace and the host channel."""
@@ -27,6 +28,15 @@ class Worker:
                            init["allowed_directories"], init["max_memory_mb"])
         self.memory_mb = init["max_memory_mb"]
         self.capture = OutputCapture(channel_out, init["max_output_chars"])
+        self.final_result: str | None = None
+
+        def final_answer(answer) -> None:
+            """Keep the first answer even if the caller catches FinalAnswer."""
+            if self.final_result is None:
+                self.final_result = (answer if isinstance(answer, str)
+                                     else repr(answer))
+            raise FinalAnswer()
+
         self.namespace = {"__name__": "__main__",
                           "__builtins__": self.guard.builtins_dict(),
                           "final_answer": final_answer}
@@ -78,7 +88,8 @@ class Worker:
     def execute(self, code: str) -> None:
         """Run ``code`` in the namespace and report a ``done`` message."""
         self.capture.reset()
-        done = {"op": "done", "error": None, "final_answer": None,
+        self.final_result = None
+        done = {"op": "done", "error": None,
                 "control": None, "exit_code": None}
         linecache.cache[FILENAME] = (len(code), None,
                                      code.splitlines(True), FILENAME)
@@ -89,8 +100,8 @@ class Worker:
             self.guard.check_ast(tree)
             self.guard.active = True
             self._run_tree(tree)
-        except FinalAnswer as answer:
-            done["final_answer"] = answer.value
+        except FinalAnswer:
+            pass
         except SyntaxError as error:
             done["error"] = (f"SyntaxError: {error.msg} (line {error.lineno})"
                              f"\n    {(error.text or '').strip()}")
@@ -106,6 +117,7 @@ class Worker:
             self.guard.active = False
             sys.stdout, sys.stderr = saved
             self.capture.flush()
+        done["final_answer"] = self.final_result
         done["output_chars"] = self.capture.total
         protocol.send(self.channel_out, done)
 

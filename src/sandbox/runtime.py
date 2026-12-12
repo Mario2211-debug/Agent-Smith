@@ -11,26 +11,12 @@ FILENAME = "<agent>"
 CHUNK_SIZE = 4096
 
 
-class FinalAnswer(BaseException):
-    """Raised by ``final_answer()``.
-
-    It derives from BaseException so that ``except Exception`` in agent
-    code cannot swallow it.
-    """
-
-    def __init__(self, value: str):
-        """Keep the submitted answer."""
-        super().__init__(value)
-        self.value = value
+class FinalAnswer(Exception):
+    """Stop execution after the worker has recorded the answer."""
 
 
 class ToolError(RuntimeError):
     """Raised inside agent code when an MCP tool call fails."""
-
-
-def final_answer(answer) -> None:
-    """Submit the final answer and stop the current execution."""
-    raise FinalAnswer(answer if isinstance(answer, str) else repr(answer))
 
 
 class OutputCapture:

@@ -22,15 +22,15 @@ TASK: dict = {}
 
 
 @server.tool()
-def run_tests(code: str, tests: Optional[List[str]] = None) -> str:
+def run_tests(code: str, test_list: Optional[List[str]] = None) -> str:
     """Run Python solution code against the task's public tests.
 
     Pass the complete solution (imports and function definitions) as
-    `code`. Optionally pass your own assert statements as `tests`; by
+    `code`. Optionally pass your own assert statements as `test_list`; by
     default the task's public tests are used. Reports each assertion as
     PASS/FAIL and, for `assert f(x) == y`, the value f(x) returned.
     """
-    return run_mbpp_tests(code, tests or TASK.get("test_list", []),
+    return run_mbpp_tests(code, test_list or TASK.get("test_list", []),
                           TASK.get("test_imports", []))
 
 

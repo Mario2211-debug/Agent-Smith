@@ -4,6 +4,7 @@ Every tool is written against :class:`Executor`, so the same code works on
 the host (tests, local repositories) and inside a SWE-bench container.
 """
 
+import os
 import shlex
 import subprocess
 import uuid
@@ -57,12 +58,17 @@ class Executor(ABC):
         except OSError as error:
             return CommandResult("", str(error), -1)
 
+    def resolve_path(self, path: str) -> str:
+        """Return the path as seen by this executor."""
+        return path
+
     def read_text(self, path: str) -> str:
         """Return a file's content.
 
         Raises:
             FileNotFoundError: if the file cannot be read.
         """
+        path = self.resolve_path(path)
         result = self.run(f"cat -- {shlex.quote(path)}")
         if result.exit_code != 0:
             raise FileNotFoundError(result.stderr.strip() or path)
@@ -74,6 +80,7 @@ class Executor(ABC):
         Raises:
             OSError: if the file cannot be written.
         """
+        path = self.resolve_path(path)
         result = self.run(f"cat > {shlex.quote(path)}", stdin=content)
         if result.exit_code != 0:
             raise OSError(result.stderr.strip() or f"cannot write {path}")
@@ -82,8 +89,18 @@ class Executor(ABC):
 class LocalExecutor(Executor):
     """Runs commands on the host machine."""
 
+    def resolve_path(self, path: str) -> str:
+        """Map the virtual /testbed directory to the local repository."""
+        if path == "/testbed":
+            return self.root
+        if path.startswith("/testbed/"):
+            relative = path[len("/testbed/"):].lstrip("/")
+            return os.path.join(self.root, relative) if relative else self.root
+        return path
+
     def argv(self, command: str, workdir: str) -> List[str]:
         """Run through bash in ``workdir``."""
+        workdir = self.resolve_path(workdir)
         return ["bash", "-c", f"cd {shlex.quote(workdir)} && {command}"]
 
 

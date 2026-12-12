@@ -95,10 +95,13 @@ def run_mbpp_tests(code: str, tests: List[str],
 
 
 def format_report(report: List[List[str]]) -> str:
-    """Summarise ``[[status, test], ...]`` into a short text report."""
+    """Return a JSON string with the success flag and test report."""
     passed = sum(1 for status, _ in report if status == "PASS")
-    if passed == len(report):
-        return f"All {passed} tests passed."
-    lines = [f"FAILED: {passed}/{len(report)} tests passed."]
-    lines.extend(f"{status}: {text}" for status, text in report)
-    return "\n".join(lines)
+    success = passed == len(report)
+    if success:
+        output = f"All {passed} tests passed."
+    else:
+        lines = [f"FAILED: {passed}/{len(report)} tests passed."]
+        lines.extend(f"{status}: {text}" for status, text in report)
+        output = "\n".join(lines)
+    return json.dumps({"success": success, "output": output})

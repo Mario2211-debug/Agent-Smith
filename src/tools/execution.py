@@ -51,7 +51,8 @@ class ExecutionTools:
     def run_command(self, command: str, workdir: Optional[str] = None) -> str:
         """Run a shell command and return stdout, stderr and exit code."""
         workdir = workdir or self.executor.root
-        check = self.executor.run(f"test -d {shlex.quote(workdir)}")
+        directory = self.executor.resolve_path(workdir)
+        check = self.executor.run(f"test -d {shlex.quote(directory)}")
         if check.exit_code != 0:
             return f"Error: working directory {workdir} does not exist."
         return self.executor.run(command, workdir,

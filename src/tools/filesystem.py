@@ -70,7 +70,7 @@ class FileSystemTools:
     def list_files(self, directory: Optional[str] = None,
                    pattern: str = "*") -> str:
         """List files under ``directory`` whose name matches ``pattern``."""
-        directory = directory or self.executor.root
+        directory = self.executor.resolve_path(directory or self.executor.root)
         test = "-path" if "/" in pattern else "-name"
         command = (f"find {shlex.quote(directory)} -type f {test} "
                    f"{shlex.quote(pattern or '*')} -not -path '*/.git/*' "
