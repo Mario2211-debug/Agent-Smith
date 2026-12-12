@@ -104,6 +104,7 @@ def build_executor(args, task: dict) -> Executor:
     container = args.container or os.environ.get("SWEBENCH_CONTAINER")
     root = args.root or os.environ.get("SWEBENCH_ROOT")
     if args.local or not (container or task.get("docker_image")):
+        root = root or os.environ.get("TESTBED_PATH")
         return LocalExecutor(os.path.abspath(root or os.getcwd()))
     if container:
         return DockerExecutor(container, root or "/testbed")

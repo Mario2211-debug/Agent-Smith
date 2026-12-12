@@ -156,8 +156,9 @@ class MCPClient:
         """Call a tool and flatten its content blocks into text."""
         result = self._request("call_tool", name, arguments)
         text = content_to_text(result.content)
-        if not text and getattr(result, "structuredContent", None):
-            text = str(result.structuredContent)
+        if not text and (structured := getattr(result, "structuredContent", None)):
+            value = structured.get("result")
+            text = value if isinstance(value, str) else str(structured)
         return ToolResult(text=text, is_error=bool(result.isError))
 
     def list_resources(self) -> str:
