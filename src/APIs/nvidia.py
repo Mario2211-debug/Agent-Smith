@@ -1,16 +1,12 @@
 import os
 
-from openai import APIStatusError, OpenAI
+from openai import OpenAI
 
 from structures import ModelResponse
 
 
 NVIDIA_URL = "https://integrate.api.nvidia.com/v1"
 NVIDIA_MODEL = "z-ai/glm-5.3-flash"
-
-
-class NvidiaRequestError(RuntimeError):
-    """Stop the agent when the NVIDIA endpoint rejects the request."""
 
 
 class NvidiaAPI:
@@ -51,21 +47,14 @@ class NvidiaAPI:
             messages.append({"role": "system", "content": system_prompt})
         messages.append({"role": "user", "content": prompt})
 
-        try:
-            response = self.client.chat.completions.create(
-                model=self.model_name,
-                messages=messages,
-                temperature=0,
-                reasoning_effort="low",
-                max_tokens=max_output_tokens,
-                timeout=timeout,
-            )
-        except APIStatusError as error:
-            if error.status_code in {400, 401, 402, 403, 404, 413, 422, 503}:
-                raise NvidiaRequestError(
-                    f"NVIDIA rejected the request (HTTP {error.status_code})."
-                ) from None
-            raise
+        response = self.client.chat.completions.create(
+            model=self.model_name,
+            messages=messages,
+            temperature=0,
+            reasoning_effort="low",
+            max_tokens=max_output_tokens,
+            timeout=timeout,
+        )
 
         if response.usage is None:
             raise ValueError("The provider did not return token usage.")

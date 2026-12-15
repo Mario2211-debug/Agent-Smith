@@ -62,11 +62,11 @@ from pathlib import Path
 from time import perf_counter, sleep
 
 import tiktoken
-from openai import APITimeoutError, RateLimitError
+from openai import APIStatusError, APITimeoutError, RateLimitError
 from pydantic import ValidationError
 
 from src.APIs.groq import GroqAPI
-from src.APIs.nvidia import NVIDIA_URL, NvidiaAPI, NvidiaRequestError
+from src.APIs.nvidia import NVIDIA_URL, NvidiaAPI
 from src.APIs.openrouter import OpenRouterAPI
 from src.mcp.client import MCPClient, MCPError
 from src.sandbox.result import ExecutionResult
@@ -373,8 +373,9 @@ class MBPPRunner:
         except Exception as error:
             print_diagnostic(f"Attempt {attempt} failed: {error}")
             output = str(error)
-            stop = isinstance(
-                error, (RateLimitError, TimeoutError, TokenBudgetError, NvidiaRequestError)
+            stop = isinstance(error, (RateLimitError, TimeoutError, TokenBudgetError)) or (
+                isinstance(error, APIStatusError)
+                and error.status_code in {400, 401, 402, 403, 404, 413, 422}
             )
 
         self.steps.append(StepMetrics(
