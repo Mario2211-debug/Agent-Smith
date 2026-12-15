@@ -44,7 +44,7 @@ from pydantic import ValidationError
 from src.APIs.groq import GroqAPI
 from src.APIs.nvidia import NVIDIA_URL, NvidiaAPI, NvidiaRequestError
 from src.APIs.openrouter import OpenRouterAPI
-from src.mcp.client import MCPClient
+from src.mcp.client import MCPClient, MCPError
 from src.sandbox.result import ExecutionResult
 from structures import AttemptResult, MBPPTaskInput, ModelResponse
 from structures import SolutionOutput, StepMetrics
@@ -151,6 +151,7 @@ class MBPPRunner:
         self.total_output_tokens = 0
         self.steps: list[StepMetrics] = []
         self.mcp = client
+        self.system_prompt = SYSTEM_PROMPT
 
     @staticmethod
     def extract_code(text: str) -> tuple[str, str]:
@@ -225,7 +226,7 @@ class MBPPRunner:
             raise TokenBudgetError("MBPP input token budget exhausted.")
 
         tokenizer = tiktoken.get_encoding("o200k_harmony")
-        system_tokens = len(tokenizer.encode_ordinary(SYSTEM_PROMPT))
+        system_tokens = len(tokenizer.encode_ordinary(self.system_prompt))
         prompt_tokens = system_tokens + len(tokenizer.encode_ordinary(prompt))
         print(f"Estimated input tokens: {prompt_tokens}. Remaining budget: {remaining_input_tokens}.")
         if prompt_tokens > remaining_input_tokens:
@@ -246,7 +247,7 @@ class MBPPRunner:
                 try:
                     response = self.agent.run(
                         prompt,
-                        system_prompt=SYSTEM_PROMPT,
+                        system_prompt=self.system_prompt,
                         max_output_tokens=remaining_output_tokens,
                         timeout=min(API_TIMEOUT_SECONDS, remaining),
                     )
@@ -315,6 +316,10 @@ class MBPPRunner:
             timestamp = datetime.now().isoformat()
             input_tokens = response.input_tokens
             output_tokens = response.output_tokens
+            if self.total_input_tokens > INPUT_TOKEN_LIMIT:
+                raise TokenBudgetError("Input token budget exceeded.")
+            if self.total_output_tokens > OUTPUT_TOKEN_LIMIT:
+                raise TokenBudgetError("Output token budget exceeded.")
             code, parsing_feedback = self.extract_code(answer)
             if not code:
                 output = parsing_feedback
@@ -363,7 +368,7 @@ class MBPPRunner:
             total_output_tokens=self.total_output_tokens,
             total_time_seconds=perf_counter() - START,
             steps=self.steps,
-            system_prompt=SYSTEM_PROMPT if self.total_requests else "",
+            system_prompt=self.system_prompt if self.total_requests else "",
             error=None if passed else output,
         )
 
@@ -373,6 +378,7 @@ class MBPPRunner:
         solution = output = ""
         passed = False
         with Sandbox(mcp=self.mcp) as sandbox:
+            self.system_prompt = SYSTEM_PROMPT + "\n\n" + sandbox.manual()
             for attempt in range(1, self.max_iterations + 1):
                 prompt = "\n\n".join([base_prompt, *observations])
                 result = self.run_attempt(attempt, prompt, sandbox)
@@ -435,9 +441,14 @@ def main():
                           "--task-file", args.task_file])
     # MCP reads the command from stdin and starts the server,
     # then the client connects to it.
-    with MCPClient.stdio(command) as client:
-        output = MBPPRunner(smith, task, client,
-                            args.max_iterations,).agent_cycle()
+    client = MCPClient.stdio(command)
+    runner = MBPPRunner(smith, task, client, args.max_iterations)
+    try:
+        with client:
+            output = runner.agent_cycle()
+    except MCPError as error:
+        print_diagnostic(f"MCP failure: {error}")
+        output = runner.build_result(len(runner.steps), False, "", str(error))
     MBPPRunner.save_solution(args.output, output)
 
 

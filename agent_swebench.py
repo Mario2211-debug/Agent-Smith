@@ -68,7 +68,7 @@ from pydantic import ValidationError
 from src.APIs.groq import GroqAPI
 from src.APIs.nvidia import NVIDIA_URL, NvidiaAPI, NvidiaRequestError
 from src.APIs.openrouter import OpenRouterAPI
-from src.mcp.client import MCPClient
+from src.mcp.client import MCPClient, MCPError
 from src.sandbox.result import ExecutionResult
 from structures import AttemptResult, SWEBenchTaskInput, ModelResponse
 from structures import SolutionOutput, StepMetrics
@@ -128,58 +128,7 @@ Thought: I will read the function body.
 Code:
 ```python
 print(read_file("/testbed/sympy/parsing/sympy_parser.py", 911, 960))
-```<end_code>
-
-# Sandbox manual
-
-Your Python code runs in a restricted sandbox. Variables, functions and imports persist between steps. Use print() to see results: only printed output (and the value of a final bare expression) is returned to you.
-
-## Built-in functions (always available, not MCP tools)
-- final_answer(answer: str) -> None
-    Submit your final answer and stop. For MBPP pass the solution code,
-    for SWE-bench pass get_patch().
-- list_resources() -> str / read_resource(uri: str) -> str
-    List / read the MCP server's resources.
-- list_prompts() -> str / get_prompt(name: str, arguments: dict = None) -> str
-    List / render the MCP server's prompts.
-
-## MCP tools (server: agent-smith-swebench)
-Call them as normal Python functions; each returns a string.
-- read_file(filepath: str, start_line: int = 1, end_line: int | None = None) -> str
-    Read a file with line numbers, formatted as '<line_number>: <line>'.
-    Use start_line/end_line (1-based, inclusive) to read only a range.
-- edit_file(filepath: str, old_str: str, new_str: str) -> str
-    Replace the exact, unique text old_str with new_str in a file.
-    Python edits that would introduce a syntax error are rejected.
-- list_files(directory: str | None = None, pattern: str = '*') -> str
-    List files under a directory (default: repository root) whose name
-    matches a glob pattern such as '*.py'.
-- search_code(pattern: str, file_pattern: str = '*') -> str
-    Search recursively with grep -E. Pass only a filename or basename glob
-    as file_pattern, e.g. search_code("def parse_expr", "sympy_parser.py")
-    or search_code("def parse_expr", "*.py"). Omit directory components.
-    Each match includes the path and line number. When you already have
-    both, pass them directly to read_file to inspect the relevant lines.
-- search_function_or_class_definition_in_code(name: str) -> str
-    Find where a function or class is defined ('def name' / 'class
-    name'). Output uses the search_code format.
-- find_references(name: str | None = None, filepath: str | None = None, line: int | None = None) -> str
-    Find all usages of a symbol in Python files (whole-word match). Give
-    the name, or a filepath and line containing it.
-- run_tests() -> str
-    Run the task's evaluation script and return the end of its output.
-- get_patch() -> str
-    Return the unified git diff of all changes made to the repository.
-- run_command(command: str, workdir: str | None = None) -> str
-    Run a shell command in workdir (default: repository root). Returns
-    its stdout, stderr and exit code.
-
-## Restrictions
-- Allowed imports: math, math.*, collections, collections.*, itertools, re, json, typing, typing.*, functools, operator, heapq, bisect, copy, string, random, datetime, datetime.*, array, cmath
-- File access only inside: /testbed, /tmp/agent
-- No network access, no subprocesses, no eval/exec/compile/input.
-- Each execution is limited to 30 s and 512 MB (MCP tool time is not counted).
-- Printed output is truncated after 10000 characters, tool results after 20000."""
+```<end_code>"""
 MODELS = {
     "https://integrate.api.nvidia.com/v1": {
         "thinkingmachines/inkling-2-mini",
@@ -240,6 +189,7 @@ class MBPPRunner:
         self.total_output_tokens = 0
         self.steps: list[StepMetrics] = []
         self.mcp = client
+        self.system_prompt = SYSTEM_PROMPT
 
     @staticmethod
     def extract_code(text: str) -> tuple[str, str]:
@@ -316,7 +266,7 @@ class MBPPRunner:
             raise TokenBudgetError("SWE-bench input token budget exhausted.")
 
         tokenizer = tiktoken.get_encoding("o200k_harmony")
-        system_tokens = len(tokenizer.encode_ordinary(SYSTEM_PROMPT))
+        system_tokens = len(tokenizer.encode_ordinary(self.system_prompt))
         prompt_tokens = system_tokens + len(tokenizer.encode_ordinary(prompt))
         print(f"Estimated input tokens: {prompt_tokens}. Remaining budget: {remaining_input_tokens}.")
         if prompt_tokens > remaining_input_tokens:
@@ -337,7 +287,7 @@ class MBPPRunner:
                 try:
                     response = self.agent.run(
                         prompt,
-                        system_prompt=SYSTEM_PROMPT,
+                        system_prompt=self.system_prompt,
                         max_output_tokens=remaining_output_tokens,
                         timeout=min(API_TIMEOUT_SECONDS, remaining),
                     )
@@ -404,6 +354,10 @@ class MBPPRunner:
             timestamp = datetime.now().isoformat()
             input_tokens = response.input_tokens
             output_tokens = response.output_tokens
+            if self.total_input_tokens > INPUT_TOKEN_LIMIT:
+                raise TokenBudgetError("Input token budget exceeded.")
+            if self.total_output_tokens > OUTPUT_TOKEN_LIMIT:
+                raise TokenBudgetError("Output token budget exceeded.")
             code, parsing_feedback = self.extract_code(answer)
             if not code:
                 output = parsing_feedback
@@ -452,7 +406,7 @@ class MBPPRunner:
             total_output_tokens=self.total_output_tokens,
             total_time_seconds=perf_counter() - START,
             steps=self.steps,
-            system_prompt=SYSTEM_PROMPT if self.total_requests else "",
+            system_prompt=self.system_prompt if self.total_requests else "",
             error=None if passed else output,
         )
 
@@ -462,6 +416,7 @@ class MBPPRunner:
         solution = output = ""
         passed = False
         with Sandbox(mcp=self.mcp) as sandbox:
+            self.system_prompt = SYSTEM_PROMPT + "\n\n" + sandbox.manual()
             for attempt in range(1, self.max_iterations + 1):
                 prompt = "\n\n".join([base_prompt, *observations])
                 result = self.run_attempt(attempt, prompt, sandbox)
@@ -524,9 +479,14 @@ def main():
                           "--task-file", args.task_file])
     # MCP reads the command from stdin and starts the server,
     # then the client connects to it.
-    with MCPClient.stdio(command) as client:
-        output = MBPPRunner(smith, task, client,
-                            args.max_iterations,).agent_cycle()
+    client = MCPClient.stdio(command)
+    runner = MBPPRunner(smith, task, client, args.max_iterations)
+    try:
+        with client:
+            output = runner.agent_cycle()
+    except MCPError as error:
+        print_diagnostic(f"MCP failure: {error}")
+        output = runner.build_result(len(runner.steps), False, "", str(error))
     MBPPRunner.save_solution(args.output, output)
 
 

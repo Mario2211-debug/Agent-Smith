@@ -17,10 +17,26 @@ class NvidiaAPI:
     def __init__(self, model_name: str, provider_url: str = NVIDIA_URL):
         self.model_name = model_name
         # The MCP subprocess inherits the agent's environment, not this client.
-        key = os.environ.pop("NVIDIA_API_KEY", "").strip()
-        if not key:
-            raise SystemExit("Set NVIDIA_API_KEY before running the NVIDIA model.")
-        self.client = OpenAI(api_key=key, base_url=provider_url, max_retries=0)
+        os.environ.pop("NVIDIA_API_KEY", None)
+        self.api_key1 = os.environ.pop("NVIDIA_API_KEY1", "").strip()
+        self.api_key2 = os.environ.pop("NVIDIA_API_KEY2", "").strip()
+        if not self.api_key1 or not self.api_key2 or self.api_key1 == self.api_key2:
+            raise SystemExit(
+                "Set NVIDIA_API_KEY1 and NVIDIA_API_KEY2 to two distinct keys before running."
+            )
+        self.client = OpenAI(api_key=self.api_key1, base_url=provider_url, max_retries=0)
+
+    def use_first_key(self) -> bool:
+        if self.client.api_key == self.api_key1:
+            return False
+        self.client.api_key = self.api_key1
+        return True
+
+    def use_second_key(self) -> bool:
+        if self.client.api_key == self.api_key2:
+            return False
+        self.client.api_key = self.api_key2
+        return True
 
     def run(
         self,
@@ -45,7 +61,7 @@ class NvidiaAPI:
                 timeout=timeout,
             )
         except APIStatusError as error:
-            if error.status_code in {400, 401, 402, 403, 404, 413, 422, 429, 503}:
+            if error.status_code in {400, 401, 402, 403, 404, 413, 422, 503}:
                 raise NvidiaRequestError(
                     f"NVIDIA rejected the request (HTTP {error.status_code})."
                 ) from None
