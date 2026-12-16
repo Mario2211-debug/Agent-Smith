@@ -49,6 +49,11 @@ the Groq pair shown above.
         --env-file .env --model-name thinkingmachines/inkling-2-mini \
         --provider-url https://integrate.api.nvidia.com/v1
 """
+from time import perf_counter, sleep
+
+# Include dependency imports in the task time budget.
+START = perf_counter()
+
 import argparse
 import ast
 from src.sandbox.sandbox import Sandbox
@@ -59,7 +64,6 @@ import sys
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-from time import perf_counter, sleep
 
 import tiktoken
 from openai import APIStatusError, APITimeoutError, RateLimitError
@@ -142,7 +146,6 @@ MODELS = {
         "nvidia/nemotron-3-ultra-550b-a55b:free",
     },
 }
-START = perf_counter()
 
 
 def format_diagnostic(message: str, color: str = ERROR_COLOR) -> str:

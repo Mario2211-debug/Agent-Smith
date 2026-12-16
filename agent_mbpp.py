@@ -25,6 +25,11 @@ Run the standard three-task SWE-bench exam with HY4 Flash via OpenRouter.
         bash exams/exam_swebench.sh --student-path . --moulinette-path moulinette --env-file .env \
         --model-name openai/gpt-oss-120b --provider-url https://api.groq.com/openai/v1
 """
+from time import perf_counter, sleep
+
+# Include dependency imports in the task time budget.
+START = perf_counter()
+
 import argparse
 import ast
 from src.sandbox.sandbox import Sandbox
@@ -35,7 +40,6 @@ import sys
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-from time import perf_counter, sleep
 
 import tiktoken
 from openai import APIStatusError, APITimeoutError, RateLimitError
@@ -104,7 +108,6 @@ MODELS = {
         "nvidia/nemotron-3-ultra-550b-a55b:free",
     },
 }
-START = perf_counter()
 
 
 def format_diagnostic(message: str, color: str = ERROR_COLOR) -> str:
