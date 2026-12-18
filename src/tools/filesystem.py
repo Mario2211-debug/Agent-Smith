@@ -1,7 +1,11 @@
 """File system tools: read_file, edit_file and list_files."""
 
+import ast
 import shlex
+from collections import Counter
 from typing import Optional
+
+from pyflakes.checker import Checker
 
 from src.tools.executor import Executor
 
@@ -37,8 +41,7 @@ class FileSystemTools:
     def edit_file(self, filepath: str, old_str: str, new_str: str) -> str:
         """Replace the unique occurrence of ``old_str`` by ``new_str``.
 
-        Python files are syntax-checked first; an edit that would introduce
-        a syntax error is rejected and the file is left unchanged.
+        Reject Python syntax errors and report new lint warnings on saved edits.
         """
         try:
             content = self.executor.read_text(filepath)
@@ -52,19 +55,22 @@ class FileSystemTools:
             return (f"Error: old_str appears {count} times in {filepath}. "
                     "Include more surrounding lines to make it unique.")
         updated = content.replace(old_str, new_str, 1)
+        warnings = ""
         if filepath.endswith(".py"):
             error = self._syntax_error(filepath, updated)
             if error:
                 return (f"Error: edit rejected, it would introduce a syntax "
                         f"error in {filepath}; the file is unchanged.\n"
                         f"{error}")
+            warnings = self._lint_warnings(filepath, content, updated)
         try:
             self.executor.write_text(filepath, updated)
         except OSError as error:
             return f"Error: cannot write {filepath}: {error}"
         first = content[:content.index(old_str)].count("\n") + 1
         last = first + max(new_str.count("\n"), 0)
-        return (f"Edited {filepath}. New content of lines {first}-{last}:\n"
+        feedback = f"\nLint warnings:\n{warnings}\n" if warnings else " "
+        return (f"Edited {filepath}.{feedback}New content of lines {first}-{last}:\n"
                 + self.read_file(filepath, max(first - 2, 1), last + 2))
 
     def list_files(self, directory: Optional[str] = None,
@@ -86,6 +92,30 @@ class FileSystemTools:
             files.append(f"... (more than {MAX_LISTED_FILES} files, use a "
                          "narrower directory or pattern)")
         return "\n".join(files)
+
+    @staticmethod
+    def _lint_warnings(filepath: str, original: str, updated: str) -> str:
+        """Report new Pyflakes warnings, ignoring shifts in line numbers."""
+        try:
+            current = Checker(ast.parse(updated), filename=filepath).messages
+            if not current:
+                return ""
+            try:
+                previous = Checker(ast.parse(original), filename=filepath).messages
+            except SyntaxError:
+                previous = []
+        except (SyntaxError, ValueError, RecursionError) as error:
+            return f"Lint check unavailable: {error}"
+
+        existing = Counter(msg.message % msg.message_args for msg in previous)
+        warnings = []
+        for msg in sorted(current, key=lambda msg: msg.lineno):
+            text = msg.message % msg.message_args
+            if existing[text]:
+                existing[text] -= 1
+            else:
+                warnings.append(str(msg))
+        return "\n".join(warnings)
 
     def _syntax_error(self, filepath: str, content: str) -> str:
         """Return a syntax error message for ``content``, or ''."""
