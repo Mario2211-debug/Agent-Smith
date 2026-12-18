@@ -29,9 +29,12 @@ class MCPClient:
     manager (or call :meth:`connect` / :meth:`close`).
     """
 
-    def __init__(self, transport_factory: Callable[[], Any], label: str):
+    def __init__(self, transport_factory: Callable[[], Any], label: str,
+                 *, connect_timeout: Optional[float] = None):
         """Store the transport factory; nothing is started until connect()."""
         self._transport_factory = transport_factory
+        self.connect_timeout = (CONNECT_TIMEOUT_SECONDS if connect_timeout is None
+                                else connect_timeout)
         self.label = label
         self.server_name = label
         self._loop: Optional[asyncio.AbstractEventLoop] = None
@@ -41,7 +44,7 @@ class MCPClient:
         self._tools: Optional[List[ToolSpec]] = None
 
     @classmethod
-    def stdio(cls, command: str) -> "MCPClient":
+    def stdio(cls, command: str, *, connect_timeout: Optional[float] = None) -> "MCPClient":
         """Create a client that spawns ``command`` and talks over stdio."""
         from mcp import StdioServerParameters
         from mcp.client.stdio import stdio_client
@@ -51,7 +54,8 @@ class MCPClient:
             raise MCPError("Empty --mcp-stdio command.")
         params = StdioServerParameters(command=argv[0], args=argv[1:],
                                        env=dict(os.environ))
-        return cls(lambda: stdio_client(params), f"stdio:{command}")
+        return cls(lambda: stdio_client(params), f"stdio:{command}",
+                   connect_timeout=connect_timeout)
 
     @classmethod
     def http(cls, url: str) -> "MCPClient":
@@ -73,7 +77,7 @@ class MCPClient:
         ready = threading.Event()
         self._lifecycle = asyncio.run_coroutine_threadsafe(
             self._run_session(ready), self._loop)
-        ready.wait(CONNECT_TIMEOUT_SECONDS)
+        ready.wait(self.connect_timeout)
         if self._session is None:
             try:
                 self._lifecycle.result(timeout=2)

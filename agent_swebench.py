@@ -85,6 +85,7 @@ OUTPUT_TOKEN_LIMIT = 10000
 TASK_TIME_LIMIT_SECONDS = 900.0
 RESULT_WRITE_MARGIN_SECONDS = 3.0
 API_TIMEOUT_SECONDS = 150.0
+MCP_CONNECT_TIMEOUT_SECONDS = 150.0
 ERROR_COLOR = "\033[31m"
 WARNING_COLOR = "\033[33m"
 RESET_COLOR = "\033[0m"
@@ -483,7 +484,7 @@ def main():
                           "--task-file", args.task_file])
     # MCP reads the command from stdin and starts the server,
     # then the client connects to it.
-    client = MCPClient.stdio(command)
+    client = MCPClient.stdio(command, connect_timeout=MCP_CONNECT_TIMEOUT_SECONDS)
     runner = MBPPRunner(smith, task, client, args.max_iterations)
     try:
         with client:
