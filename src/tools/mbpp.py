@@ -1,15 +1,12 @@
 """MBPP tool: run a candidate solution against assert-based tests.
 
-The candidate runs with a timeout and a memory limit in a separate Python
-process on Linux or a Docker container on macOS.
+The candidate runs in a Docker container with a timeout and a memory limit.
 Each assertion is executed on its own so the report says exactly which
 tests fail and, for ``assert a == b`` tests, what value was produced.
 """
 
 import json
-import resource
 import subprocess
-import sys
 from typing import List, Optional
 from uuid import uuid4
 
@@ -48,20 +45,9 @@ print(json.dumps(report))
 '''
 
 
-def _limit_memory() -> None:
-    """Child pre-exec hook: cap the address space of the test process."""
-    resource.setrlimit(resource.RLIMIT_AS,
-                       (MEMORY_LIMIT_BYTES, MEMORY_LIMIT_BYTES))
-
-
 def _run_candidate(payload: str) -> subprocess.CompletedProcess[str]:
     options = dict(input=payload, capture_output=True, text=True,
                    timeout=TIMEOUT_SECONDS)
-    if sys.platform != "darwin":
-        return subprocess.run(
-            [sys.executable, "-I", "-c", _RUNNER], **options,
-            preexec_fn=_limit_memory, env={"PATH": "/usr/bin:/bin"})
-
     name = f"agent-smith-mbpp-{uuid4().hex}"
     try:
         return subprocess.run(
