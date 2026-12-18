@@ -307,6 +307,7 @@ class MBPPRunner:
     def run_attempt(self, attempt: int, prompt: str, sandbox: Sandbox) -> AttemptResult:
         answer = solution = output = parsing_feedback = ""
         input_tokens = output_tokens = 0
+        requests_before = self.total_requests
         request_metrics = RequestMetrics()
         execution = SandboxExecution()
         timestamp = datetime.now().isoformat()
@@ -343,30 +344,31 @@ class MBPPRunner:
                 and error.status_code in {400, 401, 402, 403, 404, 413, 422}
             )
 
-        self.steps.append(StepMetrics(
-            step=attempt,
-            input_tokens=input_tokens,
-            output_tokens=output_tokens,
-            request_time_ms=request_metrics.request_time_ms,
-            timestamp=timestamp,
-            api_url=str(self.agent.client.base_url),
-            model_name=self.agent.model_name,
-            llm_output=answer,
-            sandbox_input=execution.code,
-            sandbox_output=execution.output,
-            retries=request_metrics.retries,
-        ))
+        if self.total_requests > requests_before:
+            self.steps.append(StepMetrics(
+                step=len(self.steps) + 1,
+                input_tokens=input_tokens,
+                output_tokens=output_tokens,
+                request_time_ms=request_metrics.request_time_ms,
+                timestamp=timestamp,
+                api_url=str(self.agent.client.base_url),
+                model_name=self.agent.model_name,
+                llm_output=answer,
+                sandbox_input=execution.code,
+                sandbox_output=execution.output,
+                retries=request_metrics.retries,
+            ))
         return AttemptResult(passed, answer, solution, output, stop, completed, parsing_feedback)
 
     def build_result(
-        self, attempt: int, passed: bool, solution: str, output: str,
+        self, passed: bool, solution: str, output: str,
     ) -> SolutionOutput:
         return SolutionOutput(
             task_id=str(self.task.task_id),
             benchmark="mbpp",
             success=passed,
             solution=solution,
-            iterations=attempt,
+            iterations=len(self.steps),
             total_requests=self.total_requests,
             total_input_tokens=self.total_input_tokens,
             total_output_tokens=self.total_output_tokens,
@@ -404,7 +406,7 @@ class MBPPRunner:
                 if attempt == self.max_iterations:
                     print_diagnostic("Max attempts reached. Exiting.")
 
-        return self.build_result(attempt, passed, solution, output)
+        return self.build_result(passed, solution, output)
 
 
 def main():
@@ -452,7 +454,7 @@ def main():
             output = runner.agent_cycle()
     except MCPError as error:
         print_diagnostic(f"MCP failure: {error}")
-        output = runner.build_result(len(runner.steps), False, "", str(error))
+        output = runner.build_result(False, "", str(error))
     MBPPRunner.save_solution(args.output, output)
 
 
