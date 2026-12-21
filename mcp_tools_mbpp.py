@@ -19,6 +19,7 @@ from src.tools.mbpp import run_mbpp_tests
 
 server = FastMCP("agent-smith-mbpp", log_level="WARNING")
 TASK: dict = {}
+TASK_DEADLINE: Optional[float] = None
 
 
 @server.tool()
@@ -31,7 +32,7 @@ def run_tests(code: str, test_list: Optional[List[str]] = None) -> str:
     PASS/FAIL and, for `assert f(x) == y`, the value f(x) returned.
     """
     return run_mbpp_tests(code, test_list or TASK.get("test_list", []),
-                          TASK.get("test_imports", []))
+                          TASK.get("test_imports", []), deadline=TASK_DEADLINE)
 
 
 @server.resource("mbpp://task", mime_type="application/json")
@@ -52,9 +53,13 @@ def solve_mbpp() -> str:
 
 def main() -> None:
     """Parse the command line, load the task and start the server."""
+    global TASK_DEADLINE
     parser = base_parser("MBPP MCP tools server")
     parser.add_argument("--task-file", help="MBPP task JSON file")
+    parser.add_argument("--task-deadline", type=float,
+                        help="Agent deadline on the host perf_counter clock")
     args = parser.parse_args()
+    TASK_DEADLINE = args.task_deadline
     TASK.update(load_task(args.task_file, "MBPP_TASK_FILE"))
     serve(server, args)
 

@@ -282,10 +282,11 @@ class MBPPRunner:
         remaining = deadline - perf_counter()
 
         if remaining <= 0:
-            raise TimeoutError("MBPP time budget exhausted before tests.")
+            raise TimeoutError("SWE-bench time budget exhausted before tests.")
 
         execution.code = code
-        result = sandbox.execute(code, timeout=min(30.0, remaining))
+        # task_timeout also bounds MCP tool calls, which the sandbox timer excludes.
+        result = sandbox.execute(code, timeout=30.0, task_timeout=remaining)
         if result.final_answer is not None and not result.final_answer.lstrip().startswith("diff --git "):
             result.final_answer = None
             result.error = (
@@ -295,7 +296,7 @@ class MBPPRunner:
         execution.output = result.to_observation()
 
         if perf_counter() >= deadline:
-            raise TimeoutError("MBPP time budget exhausted during tests.")
+            raise TimeoutError("SWE-bench time budget exhausted during tests.")
 
         return result
 
@@ -447,10 +448,12 @@ def main():
     try:
         with client:
             output = runner.agent_cycle()
+            # Save before closing MCP: stopping the server can take seconds.
+            MBPPRunner.save_solution(args.output, output)
     except MCPError as error:
         print_diagnostic(f"MCP failure: {error}")
         output = runner.build_result(False, "", str(error))
-    MBPPRunner.save_solution(args.output, output)
+        MBPPRunner.save_solution(args.output, output)
 
 
 if __name__ == "__main__":

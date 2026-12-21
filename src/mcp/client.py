@@ -6,6 +6,7 @@ thread and exposes blocking methods on top of it.
 """
 
 import asyncio
+import concurrent.futures
 import os
 import shlex
 import threading
@@ -136,14 +137,26 @@ class MCPClient:
         self.close()
 
     # ------------------------------------------------------------ requests
-    def _request(self, method: str, *args: Any) -> Any:
-        """Run ``session.<method>(*args)`` on the loop and wait for it."""
+    def _request(self, method: str, *args: Any,
+                 timeout: Optional[float] = None) -> Any:
+        """Run ``session.<method>(*args)`` on the loop and wait for it.
+
+        ``timeout`` may only lower :data:`CALL_TIMEOUT_SECONDS`. When it
+        expires the pending request is cancelled and :class:`MCPError` is
+        raised, so callers can enforce their own deadline.
+        """
         if self._session is None or self._loop is None:
             raise MCPError("MCP client is not connected.")
+        limit = (CALL_TIMEOUT_SECONDS if timeout is None
+                 else max(min(timeout, CALL_TIMEOUT_SECONDS), 0.0))
         coroutine = getattr(self._session, method)(*args)
         future = asyncio.run_coroutine_threadsafe(coroutine, self._loop)
         try:
-            return future.result(timeout=CALL_TIMEOUT_SECONDS)
+            return future.result(timeout=limit)
+        except concurrent.futures.TimeoutError as error:
+            future.cancel()
+            raise MCPError(f"MCP {method} did not finish within the "
+                           f"{limit:.1f}-second limit.") from error
         except Exception as error:
             raise MCPError(f"MCP {method} failed: {error}") from error
 
@@ -156,31 +169,35 @@ class MCPClient:
                            for t in result.tools]
         return self._tools
 
-    def call_tool(self, name: str, arguments: Dict[str, Any]) -> ToolResult:
+    def call_tool(self, name: str, arguments: Dict[str, Any],
+                  timeout: Optional[float] = None) -> ToolResult:
         """Call a tool and flatten its content blocks into text."""
-        result = self._request("call_tool", name, arguments)
+        result = self._request("call_tool", name, arguments, timeout=timeout)
         text = content_to_text(result.content)
         if not text and (structured := getattr(result, "structuredContent", None)):
             value = structured.get("result")
             text = value if isinstance(value, str) else str(structured)
         return ToolResult(text=text, is_error=bool(result.isError))
 
-    def list_resources(self) -> str:
+    def list_resources(self, *,
+                       timeout: Optional[float] = None) -> str:
         """Return a readable list of the server's resources."""
-        resources = self._request("list_resources").resources
+        resources = self._request("list_resources", timeout=timeout).resources
         lines = [f"{r.uri} - {r.name}: {r.description or ''}".rstrip(": ")
                  for r in resources]
         return "\n".join(lines) or "No resources available."
 
-    def read_resource(self, uri: str) -> str:
+    def read_resource(self, uri: str, *,
+                      timeout: Optional[float] = None) -> str:
         """Return the text content of a resource."""
-        contents = self._request("read_resource", uri).contents
+        contents = self._request("read_resource", uri, timeout=timeout).contents
         return "\n".join(getattr(c, "text", f"[binary {c.mimeType}]")
                          for c in contents)
 
-    def list_prompts(self) -> str:
+    def list_prompts(self, *,
+                     timeout: Optional[float] = None) -> str:
         """Return a readable list of the server's prompts."""
-        prompts = self._request("list_prompts").prompts
+        prompts = self._request("list_prompts", timeout=timeout).prompts
         lines = []
         for prompt in prompts:
             args = ", ".join(a.name for a in (prompt.arguments or []))
@@ -188,9 +205,10 @@ class MCPClient:
         return "\n".join(lines) or "No prompts available."
 
     def get_prompt(self, name: str,
-                   arguments: Optional[Dict[str, str]] = None) -> str:
+                   arguments: Optional[Dict[str, str]] = None, *,
+                   timeout: Optional[float] = None) -> str:
         """Render a prompt and return its messages as text."""
-        result = self._request("get_prompt", name, arguments or {})
+        result = self._request("get_prompt", name, arguments or {}, timeout=timeout)
         return "\n\n".join(f"[{m.role}] {content_to_text([m.content])}"
                            for m in result.messages)
 

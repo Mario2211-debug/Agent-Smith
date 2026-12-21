@@ -83,16 +83,22 @@ class Sandbox:
 
     # ------------------------------------------------------------ execution
     def execute(self, code: str,
-                timeout: Optional[float] = None) -> ExecutionResult:
+                timeout: Optional[float] = None, *,
+                task_timeout: Optional[float] = None) -> ExecutionResult:
         """Run ``code`` in the worker and return an :class:`ExecutionResult`.
 
         ``timeout`` may only lower the configured limit (e.g. when the task
-        itself is about to run out of time).
+        itself is about to run out of time). The optional task_timeout
+        counts wall time, including worker startup and MCP requests.
 
         Raises:
             KeyboardInterrupt / SystemExit: propagated from agent code (or
                 a Ctrl-C while waiting) so the agent loop can shut down.
         """
+        task_deadline = (float("inf") if task_timeout is None
+                         else time.monotonic() + task_timeout)
+        if task_timeout is not None and task_timeout <= 0:
+            raise TimeoutError("Task deadline expired before execution.")
         if self._worker is None or not self._worker.alive:
             self.start()
         self.bridge.notes, output = [], []
@@ -100,23 +106,38 @@ class Sandbox:
         timeout = limit if timeout is None else max(min(timeout, limit), 0.1)
         started = time.monotonic()
         deadline = started + timeout
-        self._worker.send({"op": "exec", "code": code})
         try:
+            if started < task_deadline:
+                self._worker.send({"op": "exec", "code": code})
             while True:
+                cutoff = min(deadline, task_deadline)
+                wait = cutoff - time.monotonic()
+                if wait <= 0:
+                    break
                 try:
-                    message = self._worker.receive(deadline - time.monotonic())
+                    message = self._worker.receive(wait)
                 except queue.Empty:
-                    return self._failure(output, started, timeout)
+                    break
+                now = time.monotonic()
+                if now >= cutoff:
+                    break
                 if message is None:
                     return self._failure(output, started, None)
                 if message.get("op") == "out":
                     output.append(message.get("data", ""))
                 elif message.get("op") in ("tool", "mcp"):
-                    paused = time.monotonic()
-                    self._worker.send(self.bridge.answer(message))
+                    paused = now
+                    remaining = None if task_timeout is None else task_deadline - paused
+                    reply = self.bridge.answer(message, timeout=remaining)
+                    if time.monotonic() >= task_deadline:
+                        break
+                    self._worker.send(reply)
                     deadline += time.monotonic() - paused
                 elif message.get("op") == "done":
                     return self._done_result(message, output, started)
+            if task_deadline <= deadline or time.monotonic() >= task_deadline:
+                return self._failure(output, started, task_timeout, task_expired=True)
+            return self._failure(output, started, timeout)
         except KeyboardInterrupt:
             self.close()
             raise
@@ -149,13 +170,14 @@ class Sandbox:
         return result
 
     def _failure(self, output: List[str], started: float,
-                 timeout: Optional[float]) -> ExecutionResult:
+                 timeout: Optional[float], *, task_expired: bool = False) -> ExecutionResult:
         """Report a timeout (``timeout`` set) or a dead worker (None)."""
         worker, self._worker = self._worker, None
         timed_out = timeout is not None
         if timed_out:
             worker.kill()
-            error = f"TimeoutError: execution exceeded {timeout:g} seconds."
+            error = ("TimeoutError: task deadline reached." if task_expired
+                     else f"TimeoutError: execution exceeded {timeout:g} seconds.")
             notes = ["Execution hit the timeout: the output above is "
                      "partial.", RESET_NOTE]
         else:

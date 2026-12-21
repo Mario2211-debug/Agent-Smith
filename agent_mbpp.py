@@ -268,7 +268,8 @@ class MBPPRunner:
             raise TimeoutError("MBPP time budget exhausted before tests.")
 
         execution.code = code
-        result = sandbox.execute(code, timeout=min(30.0, remaining))
+        # task_timeout also bounds MCP tool calls, which the sandbox timer excludes.
+        result = sandbox.execute(code, timeout=30.0, task_timeout=remaining)
         if result.final_answer is not None:
             source, feedback = self.extract_code(result.final_answer)
             result.final_answer = source or None
@@ -423,8 +424,10 @@ def main():
     server = Path(__file__).resolve().with_name("mcp_tools_mbpp.py")
     # Build the MCP server command with the current Python
     # and quote paths with spaces.
+    deadline = START + TASK_TIME_LIMIT_SECONDS - RESULT_WRITE_MARGIN_SECONDS
     command = shlex.join([sys.executable, str(server),
-                          "--task-file", args.task_file])
+                          "--task-file", args.task_file,
+                          "--task-deadline", str(deadline)])
     # MCP reads the command from stdin and starts the server,
     # then the client connects to it.
     client = MCPClient.stdio(command)
@@ -432,10 +435,12 @@ def main():
     try:
         with client:
             output = runner.agent_cycle()
+            # Save before closing MCP: stopping the server can take seconds.
+            MBPPRunner.save_solution(args.output, output)
     except MCPError as error:
         print_diagnostic(f"MCP failure: {error}")
         output = runner.build_result(False, "", str(error))
-    MBPPRunner.save_solution(args.output, output)
+        MBPPRunner.save_solution(args.output, output)
 
 
 if __name__ == "__main__":
