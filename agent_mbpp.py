@@ -143,7 +143,7 @@ class MBPPRunner:
         opening = re.search(r"^[ \t]*```(?:python|py)?[ \t]*\r?$", code, re.MULTILINE | re.IGNORECASE)
         if opening:
             block = code[opening.end():]
-            closing = re.search(r"^[ \t]*```[ \t]*\r?$", block, re.MULTILINE)
+            closing = re.search(r"^[ \t]*```(?:<end_code>)?[ \t]*\r?$", block, re.MULTILINE)
             if closing:
                 code = block[:closing.start()].strip()
             else:

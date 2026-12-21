@@ -248,7 +248,7 @@ class MBPPRunner:
                     response = self.agent.run(
                         prompt,
                         system_prompt=self.system_prompt,
-                        max_output_tokens=remaining_output_tokens,
+                        max_output_tokens=min(2000, remaining_output_tokens),
                         timeout=min(API_TIMEOUT_SECONDS, remaining),
                     )
                 finally:
