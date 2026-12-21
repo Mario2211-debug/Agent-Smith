@@ -2,7 +2,7 @@
 
 # Agent Smith
 
-[Instructions](#instructions) · [Architecture](#system-architecture) · [Agent loop](#agent-loop) · [Sandbox](#sandbox-design) · [Tools](#tool-implementation) · [Resources](#resources)
+[Instructions](#instructions) · [Architecture](#system-architecture) · [Agent loop](#agent-loop) · [Sandbox](#sandbox-design) · [Tools](#tool-implementation) · [Benchmark report](BENCHMARK_REPORT.md) · [Resources](#resources)
 
 ## Description
 
