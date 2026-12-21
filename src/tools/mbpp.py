@@ -37,7 +37,8 @@ for test in data["tests"]:
         node = ast.parse(test).body[0]
         if isinstance(node, ast.Assert) and isinstance(node.test, ast.Compare):
             try:
-                got = eval(compile(ast.Expression(node.test.left), "t", "eval"), ns)
+                got = eval(
+                    compile(ast.Expression(node.test.left), "t", "eval"), ns)
                 detail = " -> got %r" % (got,)
             except BaseException:
                 pass
@@ -61,14 +62,17 @@ def ensure_docker_image(deadline: Optional[float] = None) -> None:
     """Prepare the image outside the candidate's execution timeout."""
     cached = subprocess.run(
         ["docker", "image", "ls", "-q", DOCKER_IMAGE],
-        capture_output=True, text=True, check=True, timeout=_timeout(5, deadline))
+        capture_output=True, text=True, check=True,
+        timeout=_timeout(5, deadline))
     if not cached.stdout.strip():
         subprocess.run(
             ["docker", "pull", DOCKER_IMAGE], capture_output=True, text=True,
             check=True, timeout=_timeout(PULL_TIMEOUT_SECONDS, deadline))
 
 
-def _run_candidate(payload: str, timeout: float) -> subprocess.CompletedProcess[str]:
+def _run_candidate(
+    payload: str, timeout: float,
+) -> subprocess.CompletedProcess[str]:
     options = dict(input=payload, capture_output=True, text=True,
                    timeout=timeout)
     name = f"agent-smith-mbpp-{uuid4().hex}"
@@ -97,14 +101,23 @@ def run_mbpp_tests(code: str, tests: List[str],
         done = _run_candidate(payload, _timeout(TIMEOUT_SECONDS, deadline))
     except subprocess.TimeoutExpired as error:
         phase = {"image": "image lookup", "pull": "image download",
-                 "run": "test execution", "rm": "container cleanup"}[error.cmd[1]]
-        return f"FAILED: Docker {phase} timed out after {error.timeout:.2f} seconds."
+                 "run": "test execution",
+                 "rm": "container cleanup"}[error.cmd[1]]
+        return (
+            f"FAILED: Docker {phase} timed out after {error.timeout:.2f} "
+            "seconds."
+        )
     except subprocess.CalledProcessError as error:
-        return f"FAILED: Docker image preparation failed.\n{error.stderr[-2000:]}"
+        return (
+            f"FAILED: Docker image preparation failed.\n{error.stderr[-2000:]}"
+        )
     except OSError as error:
         return f"FAILED: {error}"
     if done.returncode == 125:
-        return f"FAILED: Docker could not start the container.\n{done.stderr[-2000:]}"
+        return (
+            "FAILED: Docker could not start the container.\n"
+            f"{done.stderr[-2000:]}"
+        )
     try:
         report = json.loads(done.stdout.strip().splitlines()[-1])
     except (IndexError, json.JSONDecodeError):

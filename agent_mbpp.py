@@ -1,15 +1,4 @@
-r"""Solve a supplied task from the project root with Docker running.
-
-    uv run --env-file .env python -m agent_mbpp \
-        --task-file /path/to/mbpp-task.json --output solution.json
-
-See README.md for provider configuration and supported model IDs.
-"""
 from time import perf_counter, sleep
-
-# Include dependency imports in the task time budget.
-START = perf_counter()
-
 import argparse
 import ast
 from src.sandbox.sandbox import Sandbox
@@ -20,19 +9,28 @@ import sys
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-
 import tiktoken
-from openai import APIStatusError, APITimeoutError, RateLimitError
+from openai import (
+    APIStatusError, APITimeoutError, RateLimitError,
+)
 from pydantic import ValidationError
-
 from src.APIs.groq import GroqAPI
 from src.APIs.nvidia import NVIDIA_URL, NvidiaAPI
 from src.APIs.openrouter import OpenRouterAPI
 from src.mcp.client import MCPClient, MCPError
 from src.sandbox.result import ExecutionResult
-from structures import AttemptResult, MBPPTaskInput, ModelResponse
+from structures import (
+    AttemptResult, MBPPTaskInput, ModelResponse,
+)
 from structures import SolutionOutput, StepMetrics
+r"""Solve a supplied task from the project root with Docker running.
 
+    uv run --env-file .env python -m agent_mbpp \
+        --task-file /path/to/mbpp-task.json --output solution.json
+
+See README.md for provider configuration and supported model IDs.
+"""
+START = perf_counter()
 MAX_ATTEMPTS = 10
 MAX_RATE_LIMIT_RETRIES = 2
 RATE_LIMIT_DELAY_SECONDS = 30
@@ -47,10 +45,12 @@ RESET_COLOR = "\033[0m"
 SYSTEM_PROMPT = (
     "Implement the requested function correctly, including edge cases. "
     "Prefer a simple, efficient solution. "
-    "Return one fenced Python block as your text response. The runner executes it "
-    "locally in a persistent sandbox. Write run_tests and final_answer as normal "
+    "Return one fenced Python block as your text response. The runner "
+    "executes it locally in a persistent sandbox. Write run_tests and "
+    "final_answer as normal "
     "Python calls inside that block. Do not emit API tool calls.\n\n"
-    "The sandbox already defines run_tests and final_answer. Never redefine them "
+    "The sandbox already defines run_tests and final_answer. "
+    "Never redefine them "
     "and put the requested function only inside the string code. "
     "Keep the solution short, with no comments or docstrings.\n\n"
     "When public tests are available, every response that writes or revises a "
@@ -59,16 +59,21 @@ SYSTEM_PROMPT = (
     "Example testing step:\n"
     "```python\ncode = 'def add(a, b): return a + b'\n"
     "print(run_tests(code))\n```\n\n"
-    "If the task is ambiguous or has an important edge case, you may add a new "
-    "test case that the public tests do not cover. Pass it as a list of assertion "
+    "If the task is ambiguous or has an important edge case, you may add "
+    "a new test case that the public tests do not cover. Pass it as a list "
+    "of assertion "
     "strings using the optional test_list argument:\n"
-    "```python\nprint(run_tests(code, test_list=[\"assert add(-2, 1) == -1\"]))\n```\n"
-    "Passing test_list= runs only those assertions. If public tests are available, "
-    "run run_tests(code) separately on the exact code you intend to submit.\n\n"
+    "```python\n"
+    "print(run_tests(code, test_list=[\"assert add(-2, 1) == -1\"]))\n```\n"
+    "Passing test_list= runs only those assertions. If public tests are "
+    "available, run run_tests(code) separately on the exact code you "
+    "intend to submit.\n\n"
     "Never call run_tests and final_answer in the same response.\n"
-    "After calling run_tests, end your response and wait for the test observation. "
+    "After calling run_tests, end your response and wait for the test "
+    "observation. "
     "If the tests fail, update code and retest. "
-    "Once the public tests pass, reuse the existing code variable from the persistent "
+    "Once the public tests pass, reuse the existing code variable from the "
+    "persistent "
     "sandbox. Do not rewrite, redefine, or reassign the tested solution. "
     "Your entire next response is:\n"
     "```python\nfinal_answer(code)\n```\n"
@@ -140,10 +145,15 @@ class MBPPRunner:
     def extract_code(text: str) -> tuple[str, str]:
         code = text.strip()
         feedback = ""
-        opening = re.search(r"^[ \t]*```(?:python|py)?[ \t]*\r?$", code, re.MULTILINE | re.IGNORECASE)
+        opening = re.search(
+            r"^[ \t]*```(?:python|py)?[ \t]*\r?$",
+            code, re.MULTILINE | re.IGNORECASE,
+        )
         if opening:
             block = code[opening.end():]
-            closing = re.search(r"^[ \t]*```(?:<end_code>)?[ \t]*\r?$", block, re.MULTILINE)
+            closing = re.search(
+                r"^[ \t]*```(?:<end_code>)?[ \t]*\r?$", block, re.MULTILINE,
+            )
             if closing:
                 code = block[:closing.start()].strip()
             else:
@@ -157,7 +167,10 @@ class MBPPRunner:
             tree = ast.parse(code)
             compile(tree, "<model response>", "exec")
         except SyntaxError as error:
-            return "", f"No valid Python code found ({error.msg}). Return executable Python code."
+            return "", (
+                f"No valid Python code found ({error.msg}). "
+                "Return executable Python code."
+            )
 
         if not tree.body:
             return "", "No executable Python code found in the response."
@@ -171,11 +184,18 @@ class MBPPRunner:
         except FileNotFoundError as error:
             raise SystemExit(f"Task file '{task_file}' not found.") from error
         except json.JSONDecodeError as error:
-            raise SystemExit(f"Task file '{task_file}' is not a valid JSON file.") from error
+            raise SystemExit(
+                f"Task file '{task_file}' is not a valid JSON file."
+            ) from error
         except ValidationError as error:
-            raise SystemExit(f"Task file '{task_file}' does not conform to the expected structure: {error}") from error
+            raise SystemExit(
+                f"Task file '{task_file}' does not conform to the expected "
+                f"structure: {error}"
+            ) from error
         except OSError as error:
-            raise SystemExit(f"Could not read task file '{task_file}': {error}") from error
+            raise SystemExit(
+                f"Could not read task file '{task_file}': {error}"
+            ) from error
 
     @staticmethod
     def save_solution(output_file: str, solution: SolutionOutput) -> None:
@@ -196,7 +216,9 @@ class MBPPRunner:
             f"Public tests: {json.dumps(self.task.test_list)}"
         )
 
-    def request_solution(self, prompt: str, metrics: RequestMetrics | None = None) -> ModelResponse:
+    def request_solution(
+        self, prompt: str, metrics: RequestMetrics | None = None,
+    ) -> ModelResponse:
         if metrics is None:
             metrics = RequestMetrics()
 
@@ -211,11 +233,19 @@ class MBPPRunner:
         tokenizer = tiktoken.get_encoding("o200k_harmony")
         system_tokens = len(tokenizer.encode_ordinary(self.system_prompt))
         prompt_tokens = system_tokens + len(tokenizer.encode_ordinary(prompt))
-        print(f"Estimated input tokens: {prompt_tokens}. Remaining budget: {remaining_input_tokens}.")
+        print(
+            f"Estimated input tokens: {prompt_tokens}. "
+            f"Remaining budget: {remaining_input_tokens}."
+        )
         if prompt_tokens > remaining_input_tokens:
-            raise TokenBudgetError("Estimated prompt size exceeds the remaining MBPP input token budget.")
+            raise TokenBudgetError(
+                "Estimated prompt size exceeds the remaining MBPP "
+                "input token budget."
+            )
 
-        deadline = START + TASK_TIME_LIMIT_SECONDS - RESULT_WRITE_MARGIN_SECONDS
+        deadline = (
+            START + TASK_TIME_LIMIT_SECONDS - RESULT_WRITE_MARGIN_SECONDS
+        )
         switched = False
         while True:
             start_time = perf_counter()
@@ -235,13 +265,18 @@ class MBPPRunner:
                         timeout=min(API_TIMEOUT_SECONDS, remaining),
                     )
                 finally:
-                    metrics.request_time_ms += (perf_counter() - start_time) * 1000
+                    metrics.request_time_ms += (
+                        perf_counter() - start_time
+                    ) * 1000
                 self.total_input_tokens += response.input_tokens
                 self.total_output_tokens += response.output_tokens
                 return response
             except APITimeoutError as error:
-                if remaining <= API_TIMEOUT_SECONDS or perf_counter() >= deadline:
-                    raise TimeoutError("MBPP time budget exhausted.") from error
+                if (remaining <= API_TIMEOUT_SECONDS
+                        or perf_counter() >= deadline):
+                    raise TimeoutError(
+                        "MBPP time budget exhausted."
+                    ) from error
                 raise
             except RateLimitError as e:
                 if metrics.retries >= MAX_RATE_LIMIT_RETRIES:
@@ -250,7 +285,9 @@ class MBPPRunner:
                     remaining = deadline - perf_counter()
                     time_to_wait = min(RATE_LIMIT_DELAY_SECONDS, remaining / 3)
                     if time_to_wait < 3:
-                        raise TimeoutError("Not enough time to retry after a rate limit.") from e
+                        raise TimeoutError(
+                            "Not enough time to retry after a rate limit."
+                        ) from e
                     print(f"Retrying in {time_to_wait:.1f} seconds...")
                     sleep(time_to_wait)
                 if not self.agent.use_first_key():
@@ -260,23 +297,29 @@ class MBPPRunner:
                     print("Switched to first API key due to rate limit.")
                 switched = True
 
-    def test_solution(self, code: str, execution: SandboxExecution, sandbox: Sandbox) -> ExecutionResult:
-        deadline = START + TASK_TIME_LIMIT_SECONDS - RESULT_WRITE_MARGIN_SECONDS
+    def test_solution(
+        self, code: str, execution: SandboxExecution, sandbox: Sandbox,
+    ) -> ExecutionResult:
+        deadline = (
+            START + TASK_TIME_LIMIT_SECONDS - RESULT_WRITE_MARGIN_SECONDS
+        )
         remaining = deadline - perf_counter()
 
         if remaining <= 0:
             raise TimeoutError("MBPP time budget exhausted before tests.")
 
         execution.code = code
-        # task_timeout also bounds MCP tool calls, which the sandbox timer excludes.
+        # task_timeout also bounds MCP tool calls, which the sandbox timer
+        # excludes.
         result = sandbox.execute(code, timeout=30.0, task_timeout=remaining)
         if result.final_answer is not None:
             source, feedback = self.extract_code(result.final_answer)
             result.final_answer = source or None
             if not source:
                 result.error = (
-                    "Invalid submission. Pass the complete Python source as a string "
-                    "to final_answer(code). Do not pass the function object. " + feedback
+                    "Invalid submission. Pass the complete Python source "
+                    "as a string to final_answer(code). "
+                    "Do not pass the function object. " + feedback
                 )
         execution.output = result.to_observation()
 
@@ -285,7 +328,9 @@ class MBPPRunner:
 
         return result
 
-    def run_attempt(self, attempt: int, prompt: str, sandbox: Sandbox) -> AttemptResult:
+    def run_attempt(
+        self, attempt: int, prompt: str, sandbox: Sandbox,
+    ) -> AttemptResult:
         answer = solution = output = parsing_feedback = ""
         input_tokens = output_tokens = 0
         requests_before = self.total_requests
@@ -320,7 +365,9 @@ class MBPPRunner:
         except Exception as error:
             print_diagnostic(f"Attempt {attempt} failed: {error}")
             output = str(error)
-            stop = isinstance(error, (RateLimitError, TimeoutError, TokenBudgetError)) or (
+            stop = isinstance(
+                error, (RateLimitError, TimeoutError, TokenBudgetError)
+            ) or (
                 isinstance(error, APIStatusError)
                 and error.status_code in {400, 401, 402, 403, 404, 413, 422}
             )
@@ -339,7 +386,9 @@ class MBPPRunner:
                 sandbox_output=execution.output,
                 retries=request_metrics.retries,
             ))
-        return AttemptResult(passed, answer, solution, output, stop, completed, parsing_feedback)
+        return AttemptResult(
+            passed, answer, solution, output, stop, completed, parsing_feedback
+        )
 
     def build_result(
         self, passed: bool, solution: str, output: str,
@@ -373,10 +422,18 @@ class MBPPRunner:
                     solution = result.solution
                 passed, output = result.passed, result.output
                 if result.completed and not passed:
-                    code = self.steps[-1].sandbox_input or "No Python block was executed."
-                    observation = f"Previous Python block:\n{code}\n\nObservation:\n{output}"
+                    code = (
+                        self.steps[-1].sandbox_input
+                        or "No Python block was executed."
+                    )
+                    observation = (
+                        f"Previous Python block:\n{code}\n\n"
+                        f"Observation:\n{output}"
+                    )
                     if result.parsing_feedback:
-                        observation = f"{result.parsing_feedback}\n{observation}"
+                        observation = (
+                            f"{result.parsing_feedback}\n{observation}"
+                        )
                     observations.append(observation)
                 if result.stop:
                     break
@@ -392,11 +449,23 @@ class MBPPRunner:
 
 def main():
     parser = MBPPArgumentParser()
-    parser.add_argument("--task-file", required=True, help="Path to the MBPP task JSON file")
-    parser.add_argument("--output", required=True, help="Path to the output JSON file")
-    parser.add_argument("--max-iterations", "--max_iterations", type=int, default=MAX_ATTEMPTS, help="Maximum number of attempts (1-10)")
-    parser.add_argument("--model-name", default="openai/gpt-oss-120b", help="Model name")
-    parser.add_argument("--provider-url", default="https://api.groq.com/openai/v1", help="Provider API URL")
+    parser.add_argument(
+        "--task-file", required=True, help="Path to the MBPP task JSON file"
+    )
+    parser.add_argument(
+        "--output", required=True, help="Path to the output JSON file"
+    )
+    parser.add_argument(
+        "--max-iterations", "--max_iterations", type=int,
+        default=MAX_ATTEMPTS, help="Maximum number of attempts (1-10)"
+    )
+    parser.add_argument(
+        "--model-name", default="openai/gpt-oss-120b", help="Model name"
+    )
+    parser.add_argument(
+        "--provider-url", default="https://api.groq.com/openai/v1",
+        help="Provider API URL"
+    )
     args = parser.parse_args()
     if args.provider_url not in MODELS:
         parser.error(
