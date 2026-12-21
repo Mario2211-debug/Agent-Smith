@@ -6,7 +6,6 @@ from structures import ModelResponse
 
 
 NVIDIA_URL = "https://integrate.api.nvidia.com/v1"
-NVIDIA_MODEL = "z-ai/glm-5.3-flash"
 
 
 class NvidiaAPI:

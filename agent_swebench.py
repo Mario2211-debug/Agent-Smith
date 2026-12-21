@@ -1,53 +1,9 @@
-r"""Run these commands from the project root.
+r"""Solve a supplied task from the project root with Docker running.
 
-Start Docker Desktop on macOS before running the agent, validator, or exam.
-The MCP server starts the task container using the image in the task JSON.
-
-Dump the SymPy task if the task JSON is missing.
-    uv run --project moulinette moulinette_eval dump swebench \
-        --task-id sympy__sympy-18189 --output cache/swebench_task.json
-
-Pre-pull the cached task's image on Apple Silicon if it is not yet local.
-    docker pull --platform linux/amd64 \
-        "$(python3 -c 'import json; print(json.load(open("cache/swebench_task.json"))["docker_image"])')"
-
-Run the cached SWE-bench task with GPT-OSS 120B on Groq.
     uv run --env-file .env python -m agent_swebench \
-        --task-file cache/swebench_task.json --output cache/swebench_solution.json \
-        --model-name openai/gpt-oss-120b --provider-url https://api.groq.com/openai/v1
+        --task-file /path/to/swebench-task.json --output solution.json
 
-Run the same task with OpenRouter.
-    uv run --env-file .env python -m agent_swebench \
-        --task-file cache/swebench_task.json --output cache/swebench_solution_openrouter.json \
-        --model-name tencent/hy4-flash --provider-url https://openrouter.ai/api/v1
-
-Validate the OpenRouter patch and its metrics. On macOS, DOCKER_HOST points
-the moulinette to the Docker Desktop socket.
-    DOCKER_HOST="unix://$HOME/.docker/run/docker.sock" \
-        uv run --project moulinette moulinette_eval validate swebench \
-        cache/swebench_task.json cache/swebench_solution_openrouter.json
-
-Validate the Groq patch and its metrics.
-    DOCKER_HOST="unix://$HOME/.docker/run/docker.sock" \
-        uv run --project moulinette moulinette_eval validate swebench \
-        cache/swebench_task.json cache/swebench_solution.json
-
-Check the OpenRouter metrics on their own.
-    uv run --project moulinette moulinette_eval validate_metrics swebench \
-        cache/swebench_solution_openrouter.json
-
-Pull the exam images before the first run on Apple Silicon.
-    DOCKER_DEFAULT_PLATFORM=linux/amd64 \
-        uv run --project moulinette moulinette_eval warmup --benchmark swebench
-
-Run the three-task SWE-bench exam with NVIDIA. On macOS, the exam uses
-GNU mktemp from Homebrew coreutils. The model and provider can also be set to
-the Groq pair shown above.
-    DOCKER_HOST="unix://$HOME/.docker/run/docker.sock" \
-        PATH="/opt/homebrew/opt/coreutils/libexec/gnubin:$PATH" \
-        bash exams/exam_swebench.sh --student-path . --moulinette-path moulinette \
-        --env-file .env --model-name thinkingmachines/inkling-2-mini \
-        --provider-url https://integrate.api.nvidia.com/v1
+See README.md for provider configuration and supported model IDs.
 """
 from time import perf_counter, sleep
 

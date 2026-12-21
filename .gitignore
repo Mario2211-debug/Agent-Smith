@@ -17,6 +17,7 @@ htmlcov/
 /scripts/test_mbpp.py
 
 /evaluations/
+/benchmarks/
 /Agent Smith/
 /tests
 /docs

@@ -2,8 +2,7 @@
 
 ## Submission
 
-- [x] **1. Project documentation.** The [English README](README.md) covers setup, architecture, the agent loop, sandbox, tools, results and AI use.
-- [x] **2. Benchmark evidence.** The [report](BENCHMARK_REPORT.md) compares six models across three providers on three shared SWE-bench tasks. Run `python3 benchmarks/verify.py` to check the [archive](benchmarks/) offline.
+- [x] **Project documentation.** The [English README](README.md) covers setup, architecture, the agent loop, sandbox, tools and AI use.
 
 ## Agents and providers
 

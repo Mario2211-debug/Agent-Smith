@@ -1,29 +1,9 @@
-r"""Run these commands from the project root.
+r"""Solve a supplied task from the project root with Docker running.
 
-Run cached task 407 with GPT-OSS 120B on Groq. The agent opens its own MCP server.
     uv run --env-file .env python -m agent_mbpp \
-        --task-file cache/mbpp_task_407.json --output cache/mbpp_solution_mcp_120b.json \
-        --model-name openai/gpt-oss-120b --provider-url https://api.groq.com/openai/v1
+        --task-file /path/to/mbpp-task.json --output solution.json
 
-Run the same task with OpenRouter.
-    uv run --env-file .env python -m agent_mbpp \
-        --task-file cache/mbpp_task_407.json --output cache/mbpp_solution_mcp_hy4.json \
-        --model-name tencent/hy4-flash --provider-url https://openrouter.ai/api/v1
-
-On macOS, start Docker Desktop before running the exams below.
-DOCKER_HOST gives the moulinette the path to the Docker Desktop socket.
-
-Run the standard five-task MBPP exam with GPT-OSS 120B.
-    DOCKER_HOST="unix://$HOME/.docker/run/docker.sock" \
-        PATH="/opt/homebrew/opt/coreutils/libexec/gnubin:$PATH" \
-        bash exams/exam_mbpp.sh --student-path . --moulinette-path moulinette --env-file .env \
-        --model-name openai/gpt-oss-120b --provider-url https://api.groq.com/openai/v1
-
-Run the standard three-task SWE-bench exam with HY4 Flash via OpenRouter.
-    DOCKER_HOST="unix://$HOME/.docker/run/docker.sock" \
-        PATH="/opt/homebrew/opt/coreutils/libexec/gnubin:$PATH" \
-        bash exams/exam_swebench.sh --student-path . --moulinette-path moulinette --env-file .env \
-        --model-name openai/gpt-oss-120b --provider-url https://api.groq.com/openai/v1
+See README.md for provider configuration and supported model IDs.
 """
 from time import perf_counter, sleep
 
