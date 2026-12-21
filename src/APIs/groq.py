@@ -1,7 +1,37 @@
 import os
+import re
 from openai import OpenAI
 
 from structures import ModelResponse
+
+
+_CALL_PREFIX = (
+    r"(?:[a-zA-Z_]\w*\s*=\s*)?"
+    r"(?:print|final_answer|run_tests|read_file|edit_file|list_files|"
+    r"search_code|search_function_or_class_definition_in_code|"
+    r"find_references|get_patch|run_command|"
+    r"list_resources|read_resource|list_prompts|get_prompt)\s*\("
+)
+
+
+def _recover_code_from_reasoning(reasoning: str) -> str:
+    if not reasoning:
+        return ""
+    fence = re.search(
+        r"```(?:python|py)?[ \t]*\r?\n.*?(?:```|\Z)",
+        reasoning,
+        re.DOTALL | re.IGNORECASE,
+    )
+    if fence:
+        return fence.group(0).strip()
+    match = re.search(
+        rf"(?:^|(?<=[.!?\n]))[ \t]*((?:code\s*=|def\s+\w+|import\s+\w+|from\s+\w+\s+import|{_CALL_PREFIX}).*)",
+        reasoning,
+        re.DOTALL,
+    )
+    if match:
+        return f"```python\n{match.group(1).strip()}\n```"
+    return ""
 
 
 class GroqAPI:
@@ -30,19 +60,28 @@ class GroqAPI:
         self, prompt: str, *, system_prompt: str | None = None,
         max_output_tokens: int | None = None, timeout: float = 30.0,
     ) -> ModelResponse:
-        response = self.client.responses.create(
+        messages = []
+        if system_prompt is not None:
+            messages.append({"role": "system", "content": system_prompt})
+        messages.append({"role": "user", "content": prompt})
+        response = self.client.chat.completions.create(
             model=self.model_name,
-            input=prompt,
-            instructions=system_prompt,
+            messages=messages,
             temperature=0,
-            reasoning={"effort": "low"},
-            max_output_tokens=max_output_tokens,
+            reasoning_effort="low",
+            max_completion_tokens=max_output_tokens,
             timeout=timeout,
         )
         if response.usage is None:
             raise ValueError("The provider did not return token usage.")
+        message = response.choices[0].message
+        text = message.content or ""
+        if not text.strip():
+            text = _recover_code_from_reasoning(
+                getattr(message, "reasoning", None) or ""
+            )
         return ModelResponse(
-            text=response.output_text,
-            input_tokens=response.usage.input_tokens,
-            output_tokens=response.usage.output_tokens,
+            text=text,
+            input_tokens=response.usage.prompt_tokens,
+            output_tokens=response.usage.completion_tokens,
         )
