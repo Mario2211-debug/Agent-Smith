@@ -34,7 +34,7 @@ from structures import AttemptResult, SWEBenchTaskInput, ModelResponse
 from structures import SolutionOutput, StepMetrics
 
 MAX_ATTEMPTS = 30
-MAX_RATE_LIMIT_RETRIES = 2
+MAX_RATE_LIMIT_RETRIES = 5
 RATE_LIMIT_DELAY_SECONDS = 30
 INPUT_TOKEN_LIMIT = 300000
 OUTPUT_TOKEN_LIMIT = 10000
@@ -68,8 +68,9 @@ Rules:
    search_function_or_class_definition_in_code and find_references.
 2. Read only the needed line ranges with read_file.
 3. Reproduce the bug with run_command (e.g. a small python -c script).
-4. Make minimal edits with edit_file (copy old_str exactly from read_file).
-5. Run run_tests() and check the failing tests now pass.
+4. Make minimal edits with edit_file (copy old_str exactly from read_file).what 
+5. Verify your fix with a targeted test (e.g. run_command on the reproducer
+   or relevant test file) first, then run run_tests() once before submitting.
 6. Submit: final_answer(get_patch()). Do not edit test files.
 Never look for the fix online or in other projects: explore this repository.
 Use each observation to advance. Once you have located the cause, make the
@@ -234,6 +235,8 @@ class MBPPRunner:
 
         deadline = START + TASK_TIME_LIMIT_SECONDS - RESULT_WRITE_MARGIN_SECONDS
         switched = False
+        retrying = False
+        cycles = 0
         while True:
             start_time = perf_counter()
             remaining = deadline - start_time
@@ -241,7 +244,7 @@ class MBPPRunner:
                 raise TimeoutError("SWE-bench time budget exhausted.")
 
             try:
-                if switched:
+                if retrying:
                     metrics.retries += 1
                 self.total_requests += 1
                 try:
@@ -261,21 +264,25 @@ class MBPPRunner:
                     raise TimeoutError("SWE-bench time budget exhausted.") from error
                 raise
             except RateLimitError as e:
-                if metrics.retries >= MAX_RATE_LIMIT_RETRIES:
-                    raise
+                retrying = True
                 if switched:
+                    cycles += 1
+                    if cycles >= MAX_RATE_LIMIT_RETRIES:
+                        raise
                     remaining = deadline - perf_counter()
                     time_to_wait = min(RATE_LIMIT_DELAY_SECONDS, remaining / 3)
                     if time_to_wait < 3:
                         raise TimeoutError("Not enough time to retry after a rate limit.") from e
                     print(f"Retrying in {time_to_wait:.1f} seconds...")
                     sleep(time_to_wait)
+                    switched = False
+                else:
+                    switched = True
                 if not self.agent.use_first_key():
                     self.agent.use_second_key()
                     print("Switched to second API key due to rate limit.")
                 else:
                     print("Switched to first API key due to rate limit.")
-                switched = True
 
     def test_solution(self, code: str, execution: SandboxExecution, sandbox: Sandbox) -> ExecutionResult:
         deadline = START + TASK_TIME_LIMIT_SECONDS - RESULT_WRITE_MARGIN_SECONDS
@@ -374,14 +381,34 @@ class MBPPRunner:
             error=None if passed else output,
         )
 
+    @staticmethod
+    def _build_observations(
+        history: list[tuple[str, str, str]],
+        keep_recent: int = 6,
+        max_old_chars: int = 800,
+    ) -> list[str]:
+        """Format observation history, compacting older outputs to save tokens."""
+        cutoff = max(0, len(history) - keep_recent)
+        formatted = []
+        for idx, (prefix, code, output) in enumerate(history):
+            shown = output
+            if idx < cutoff and len(output) > max_old_chars:
+                shown = f"[truncated from {len(output)} chars]\n{output[:max_old_chars]}..."
+            entry = f"Previous Python block:\n{code}\n\nObservation:\n{shown}"
+            if prefix:
+                entry = f"{prefix}\n{entry}"
+            formatted.append(entry)
+        return formatted
+
     def agent_cycle(self) -> SolutionOutput:
         base_prompt = self.build_prompt()
-        observations: list[str] = []
+        history: list[tuple[str, str, str]] = []
         solution = output = ""
         passed = False
         with Sandbox(mcp=self.mcp) as sandbox:
             self.system_prompt = SYSTEM_PROMPT + "\n\n" + sandbox.manual()
             for attempt in range(1, self.max_iterations + 1):
+                observations = self._build_observations(history)
                 prompt = "\n\n".join([base_prompt, *observations])
                 result = self.run_attempt(attempt, prompt, sandbox)
                 if result.solution:
@@ -389,10 +416,7 @@ class MBPPRunner:
                 passed, output = result.passed, result.output
                 if result.completed and not passed:
                     code = self.steps[-1].sandbox_input or "No Python block was executed."
-                    observation = f"Previous Python block:\n{code}\n\nObservation:\n{output}"
-                    if result.parsing_feedback:
-                        observation = f"{result.parsing_feedback}\n{observation}"
-                    observations.append(observation)
+                    history.append((result.parsing_feedback, code, output))
                 if result.stop:
                     break
                 if passed:
