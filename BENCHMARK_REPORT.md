@@ -4,6 +4,8 @@
 
 [Setup](#setup) · [Results](#shared-tasks) · [Reliability](#provider-reliability) · [Agent behavior](#intermediary-metrics) · [Ablations](#ablations) · [Decision](#model-selection) · [Reproduction](#reproduction)
 
+The [run index](benchmark_results/runs.csv) gives the Moulinette verdict, metrics and SHA-256 hash of every saved trace. The task links below open the corresponding solution files. Two historical rate-limit traces have their provider organization identifiers masked. Their recorded metrics and verdicts are unchanged.
+
 ## Setup
 
 The comparison covers the five model IDs accepted by [both agents](README.md#2-configure-a-provider). The provider column identifies the service that handled the request. Dates refer to the three shared tasks in December 2026.
@@ -37,21 +39,21 @@ The three shared tasks cover different repositories and failure modes. Each mode
 
 | Model | Task | Verdict | Iterations | Input tokens | Output tokens | Wall time |
 |---|---|---|---:|---:|---:|---:|
-| Inkling | Django | Passed | 5 | 36,299 | 346 | 25.16 s |
-| Inkling | Pipeline | Passed | 18 | 127,371 | 1,770 | 30.87 s |
-| Inkling | coth | Passed | 9 | 27,419 | 827 | 26.12 s |
-| GPT-OSS 120B | Django | Failed | 8 | 23,208 | 512 | 90.50 s |
-| GPT-OSS 120B | Pipeline | Failed | 11 | 44,447 | 1,504 | 105.63 s |
-| GPT-OSS 120B | coth | Passed | 7 | 18,309 | 1,012 | 53.69 s |
-| GPT-OSS 20B | Django | Failed | 1 | 0 | 0 | 2.63 s |
-| GPT-OSS 20B | Pipeline | Failed | 1 | 0 | 0 | 2.19 s |
-| GPT-OSS 20B | coth | Failed | 1 | 0 | 0 | 1.93 s |
-| Lightning | Django | Failed | 2 | 4,412 | 10,000 | 127.71 s |
-| Lightning | Pipeline | Failed | 2 | 3,574 | 10,000 | 96.32 s |
-| Lightning | coth | Failed | 8 | 15,492 | 10,000 | 145.73 s |
-| Ultra | Django | Passed | 16 | 79,821 | 1,578 | 190.34 s |
-| Ultra | Pipeline | Failed | 11 | 54,043 | 10,000 | 210.29 s |
-| Ultra | coth | Failed | 30 | 135,245 | 2,675 | 161.01 s |
+| Inkling | [Django](benchmark_results/swebench/inkling/django__django-11066/solution.json) | Passed | 5 | 36,299 | 346 | 25.16 s |
+| Inkling | [Pipeline](benchmark_results/swebench/inkling/scikit-learn__scikit-learn-13439/solution.json) | Passed | 18 | 127,371 | 1,770 | 30.87 s |
+| Inkling | [coth](benchmark_results/swebench/inkling/sympy__sympy-13480/solution.json) | Passed | 9 | 27,419 | 827 | 26.12 s |
+| GPT-OSS 120B | [Django](benchmark_results/swebench/gpt-oss-120b/django__django-11066/solution.json) | Failed | 8 | 23,208 | 512 | 90.50 s |
+| GPT-OSS 120B | [Pipeline](benchmark_results/swebench/gpt-oss-120b/scikit-learn__scikit-learn-13439/solution.json) | Failed | 11 | 44,447 | 1,504 | 105.63 s |
+| GPT-OSS 120B | [coth](benchmark_results/swebench/gpt-oss-120b/sympy__sympy-13480/solution.json) | Passed | 7 | 18,309 | 1,012 | 53.69 s |
+| GPT-OSS 20B | [Django](benchmark_results/swebench/gpt-oss-20b/django__django-11066/solution.json) | Failed | 1 | 0 | 0 | 2.63 s |
+| GPT-OSS 20B | [Pipeline](benchmark_results/swebench/gpt-oss-20b/scikit-learn__scikit-learn-13439/solution.json) | Failed | 1 | 0 | 0 | 2.19 s |
+| GPT-OSS 20B | [coth](benchmark_results/swebench/gpt-oss-20b/sympy__sympy-13480/solution.json) | Failed | 1 | 0 | 0 | 1.93 s |
+| Lightning | [Django](benchmark_results/swebench/lightning/django__django-11066/solution.json) | Failed | 2 | 4,412 | 10,000 | 127.71 s |
+| Lightning | [Pipeline](benchmark_results/swebench/lightning/scikit-learn__scikit-learn-13439/solution.json) | Failed | 2 | 3,574 | 10,000 | 96.32 s |
+| Lightning | [coth](benchmark_results/swebench/lightning/sympy__sympy-13480/solution.json) | Failed | 8 | 15,492 | 10,000 | 145.73 s |
+| Ultra | [Django](benchmark_results/swebench/ultra/django__django-11066/solution.json) | Passed | 16 | 79,821 | 1,578 | 190.34 s |
+| Ultra | [Pipeline](benchmark_results/swebench/ultra/scikit-learn__scikit-learn-13439/solution.json) | Failed | 11 | 54,043 | 10,000 | 210.29 s |
+| Ultra | [coth](benchmark_results/swebench/ultra/sympy__sympy-13480/solution.json) | Failed | 30 | 135,245 | 2,675 | 161.01 s |
 
 All 15 runs met the metrics limits. GPT-OSS 20B received HTTP 400 on its first request for each task. Groq reported that the model attempted a tool call with tool choice disabled. The recorded zeros mean no usage was returned. Those short runs measure rejection latency.
 
@@ -77,12 +79,12 @@ Availability is the fraction of calls with reported input or output tokens. It m
 
 | Model | Task | Verdict | Iterations | Input tokens | Output tokens | Wall time |
 |---|---|---|---:|---:|---:|---:|
-| Inkling | xarray | Passed | 10 | 42,035 | 1,325 | 28.88 s |
-| Inkling | Vector | Passed | 10 | 57,099 | 1,615 | 23.95 s |
-| Inkling | Diophantine | Passed | 11 | 55,583 | 1,240 | 63.83 s |
-| Ultra | xarray | Passed | 15 | 77,782 | 2,203 | 102.46 s |
-| Ultra | Vector | Failed | 13 | 58,197 | 10,000 | 351.14 s |
-| Ultra | Diophantine | Failed | 6 | 15,813 | 10,000 | 336.19 s |
+| Inkling | [xarray](benchmark_results/swebench/inkling/pydata__xarray-4629/solution.json) | Passed | 10 | 42,035 | 1,325 | 28.88 s |
+| Inkling | [Vector](benchmark_results/swebench/inkling/sympy__sympy-14711/solution.json) | Passed | 10 | 57,099 | 1,615 | 23.95 s |
+| Inkling | [Diophantine](benchmark_results/swebench/inkling/sympy__sympy-18189/solution.json) | Passed | 11 | 55,583 | 1,240 | 63.83 s |
+| Ultra | [xarray](benchmark_results/swebench/ultra/pydata__xarray-4629/solution.json) | Passed | 15 | 77,782 | 2,203 | 102.46 s |
+| Ultra | [Vector](benchmark_results/swebench/ultra/sympy__sympy-14711/solution.json) | Failed | 13 | 58,197 | 10,000 | 351.14 s |
+| Ultra | [Diophantine](benchmark_results/swebench/ultra/sympy__sympy-18189/solution.json) | Failed | 6 | 15,813 | 10,000 | 336.19 s |
 
 | Six-task totals | Passed | Iterations | Input tokens | Output tokens | Wall time |
 |---|---:|---:|---:|---:|---:|
@@ -118,12 +120,12 @@ We cleared only `hints_text` on three tasks with explicit repair suggestions. Th
 
 | Model | Task | Verdict | Iterations | Input tokens | Output tokens | Wall time |
 |---|---|---|---:|---:|---:|---:|
-| Inkling | Django | Passed | 5 | 36,299 | 346 | 25.16 s |
-| Inkling | coth | Passed | 9 | 27,419 | 827 | 26.12 s |
-| Inkling | Diophantine | Passed | 11 | 55,583 | 1,240 | 63.83 s |
-| No hints | Django | Passed | 4 | 14,961 | 293 | 26.80 s |
-| No hints | coth | Passed | 9 | 40,436 | 1,336 | 26.93 s |
-| No hints | Diophantine | Passed | 17 | 139,144 | 2,951 | 67.00 s |
+| Inkling | [Django](benchmark_results/swebench/inkling/django__django-11066/solution.json) | Passed | 5 | 36,299 | 346 | 25.16 s |
+| Inkling | [coth](benchmark_results/swebench/inkling/sympy__sympy-13480/solution.json) | Passed | 9 | 27,419 | 827 | 26.12 s |
+| Inkling | [Diophantine](benchmark_results/swebench/inkling/sympy__sympy-18189/solution.json) | Passed | 11 | 55,583 | 1,240 | 63.83 s |
+| No hints | [Django](benchmark_results/swebench/inkling/without-hints/django__django-11066/solution.json) | Passed | 4 | 14,961 | 293 | 26.80 s |
+| No hints | [coth](benchmark_results/swebench/inkling/without-hints/sympy__sympy-13480/solution.json) | Passed | 9 | 40,436 | 1,336 | 26.93 s |
+| No hints | [Diophantine](benchmark_results/swebench/inkling/without-hints/sympy__sympy-18189/solution.json) | Passed | 17 | 139,144 | 2,951 | 67.00 s |
 
 | Combined | With hints | Without hints |
 |---|---:|---:|
@@ -141,8 +143,8 @@ Two Dec 18 trials used the same Pipeline input and system prompt with Lightning 
 
 | Per-request allowance | Verdict | Iterations | Input tokens | Output tokens | Wall time |
 |---|---|---:|---:|---:|---:|
-| Remaining task budget | Failed | 2 | 3,574 | 10,000 | 96.32 s |
-| At most 2,000 | Failed | 18 | 136,582 | 10,000 | 171.36 s |
+| [Remaining task budget](benchmark_results/swebench/lightning/scikit-learn__scikit-learn-13439/solution.json) | Failed | 2 | 3,574 | 10,000 | 96.32 s |
+| [At most 2,000](benchmark_results/swebench/lightning/cap-2000/scikit-learn__scikit-learn-13439/solution.json) | Failed | 18 | 136,582 | 10,000 | 171.36 s |
 
 The original run spent 9,947 tokens on its second response. The cap allowed more actions but both runs exhausted the total output budget. The earlier log lacks the outgoing stop parameter, so the difference cannot be attributed solely to the cap.
 
@@ -150,7 +152,7 @@ The original run spent 9,947 tokens on its second response. The cap allowed more
 
 Keep **Inkling** for SWE-bench. It combined six validated repairs with prompt submission after testing. Prefer narrower reads on Pipeline-like tasks. **Ultra** consumed too much output on three of six tasks. **Lightning** showed repeated budget exhaustion. Both need stronger evidence of reliable submission before becoming defaults.
 
-**GPT-OSS 120B** remains the MBPP default. In a separate Dec 12 sample it passed tasks 93, 224, 274, 279 and 399 in 11 total steps. For SWE-bench, its rate limits made submission unreliable. **GPT-OSS 20B** needs a successful request through the current SWE-bench interface before its repair quality can be assessed.
+**GPT-OSS 120B** remains the MBPP default. In a separate Dec 12 sample it passed tasks [93](benchmark_results/mbpp/gpt-oss-120b/93/solution.json), [224](benchmark_results/mbpp/gpt-oss-120b/224/solution.json), [274](benchmark_results/mbpp/gpt-oss-120b/274/solution.json), [279](benchmark_results/mbpp/gpt-oss-120b/279/solution.json) and [399](benchmark_results/mbpp/gpt-oss-120b/399/solution.json) in 11 total steps. For SWE-bench, its rate limits made submission unreliable. **GPT-OSS 20B** needs a successful request through the current SWE-bench interface before its repair quality can be assessed.
 
 ## Reproduction
 
