@@ -2,7 +2,7 @@
 
 **Inkling 2 Mini on NVIDIA is the default for repository repair.** It solved Django, Pipeline and coth in 82.15 seconds combined. It also solved the three additional tasks in the exam pool. Pipeline alone consumed 127,371 input tokens, so reducing repeated file reads is the clearest opportunity to lower cost.
 
-[Setup](#setup) · [Results](#shared-tasks) · [Reliability](#provider-reliability) · [Agent behavior](#intermediary-metrics) · [Ablations](#ablations) · [Decision](#model-selection) · [Reproduction](#reproduction)
+[Setup](#setup) · [Results](#shared-tasks) · [Reliability](#provider-reliability) · [Agent behavior](#intermediary-metrics) · [Ablations](#ablations) · [Insights](#novel-insights) · [Decision](#model-selection) · [Reproduction](#reproduction)
 
 The [run index](benchmark_results/runs.csv) gives the Moulinette verdict, metrics and SHA-256 hash of every saved trace. The task links below open the corresponding solution files. Two historical rate-limit traces have their provider organization identifiers masked. Their recorded metrics and verdicts are unchanged.
 
@@ -147,6 +147,13 @@ Two Dec 18 trials used the same Pipeline input and system prompt with Lightning 
 | [At most 2,000](benchmark_results/swebench/lightning/cap-2000/scikit-learn__scikit-learn-13439/solution.json) | Failed | 18 | 136,582 | 10,000 | 171.36 s |
 
 The original run spent 9,947 tokens on its second response. The cap allowed more actions but both runs exhausted the total output budget. The earlier log lacks the outgoing stop parameter, so the difference cannot be attributed solely to the cap.
+
+## Novel insights
+
+1. **Reasoning-channel leakage (`GPT-OSS 120B` on Groq):** Across saved traces, `openai/gpt-oss-120b` occasionally wrote executable Python inside `message.reasoning` while returning `message.content == ""` (`7/85` MBPP steps across `5/37` runs, and `2/26` SWE-bench steps across `2/3` runs), wasting tokens on blank attempts until [the Groq client](src/APIs/groq.py) recovered code from `message.reasoning`.
+2. **Latency does not equal usability:** Groq achieved the lowest per-call latency (`573.4 ms`) but was constrained on SWE-bench by its free-tier `8,000` TPM cap (`429` rate limits and `413` single-request size rejections once prompts exceeded `8,000` tokens), whereas NVIDIA (`952.2 ms`) maintained `100.0%` availability and solved `6/6`.
+3. **Native tool-call bleed on smaller models (`GPT-OSS 20B`):** Even when explicitly instructed not to emit API tool calls, `openai/gpt-oss-20b` emitted native tool calls on Attempt 1 in both SWE-bench and MBPP, triggering Groq `HTTP 400` (`Tool choice is none, but model called a tool`) before any tokens were used.
+4. **Observation compaction trade-off:** Compacting older observation outputs in [the SWE-bench runner](agent_swebench.py) reduced input tokens on `coth` (`21,903` vs `27,419` baseline) and `Pipeline` (`81,616` vs `127,371` baseline), while `keep_recent=2, max_old_chars=400` proved too aggressive on `Pipeline` (causing a 30-step `read_file` loop) and `keep_recent=6, max_old_chars=800` resolved the loop cleanly in `15` steps.
 
 ## Model selection
 
