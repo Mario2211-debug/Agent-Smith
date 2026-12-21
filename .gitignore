@@ -22,3 +22,7 @@ htmlcov/
 /tests
 /docs
 /examples
+
+# Local skills
+/.agents/skills/code-review-and-quality/
+/skills-lock.json
