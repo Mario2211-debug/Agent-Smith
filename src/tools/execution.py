@@ -39,9 +39,15 @@ class ExecutionTools:
             omitted = len(output) - MAX_TEST_OUTPUT_CHARS
             output = (f"... [first {omitted} chars omitted, showing the end]"
                       f"\n{output[-MAX_TEST_OUTPUT_CHARS:]}")
-        status = ("timed out" if result.timed_out
-                  else f"exit code {result.exit_code}")
-        return f"Tests finished ({status}).\n{output}"
+        # The script ends with a git checkout, so its exit code is that
+        # command's, not the test runner's.
+        if result.timed_out:
+            status = "The evaluation script timed out before finishing."
+        else:
+            status = (f"Evaluation script finished (exit code "
+                      f"{result.exit_code}). The exit code does NOT tell you "
+                      "whether the tests passed: read the test summary below.")
+        return f"{status}\n{output}"
 
     def get_patch(self) -> str:
         """Return ``git -c core.fileMode=false diff`` of the repository."""
