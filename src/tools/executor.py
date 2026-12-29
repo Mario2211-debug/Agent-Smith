@@ -122,7 +122,10 @@ class DockerExecutor(Executor):
             RuntimeError: if Docker cannot start the container.
         """
         name = f"agent-smith-{uuid.uuid4().hex[:12]}"
-        command = ["docker", "run", "-d", "--name", name, "-w", root]
+        # No network: run_command would otherwise let the model reach the
+        # internet, which the sandbox itself forbids.
+        command = ["docker", "run", "-d", "--network", "none",
+                   "--name", name, "-w", root]
         if image.rsplit("/", 1)[-1].startswith("sweb.eval.x86_64."):
             command.extend(["--platform", "linux/amd64"])
         done = subprocess.run(
