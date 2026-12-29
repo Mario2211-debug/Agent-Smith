@@ -10,29 +10,29 @@ from time import perf_counter, sleep
 # Include dependency imports in the task time budget.
 START = perf_counter()
 
-import argparse
-import ast
-from src.sandbox.sandbox import Sandbox
-import json
 import re
-import shlex
+import ast
 import sys
-from dataclasses import dataclass
-from datetime import datetime
+import json
+import shlex
+import argparse
 from pathlib import Path
+from datetime import datetime
+from dataclasses import dataclass
+from src.sandbox.sandbox import Sandbox
 
 import tiktoken
-from openai import APIStatusError, APITimeoutError, RateLimitError
 from pydantic import ValidationError
+from openai import APIStatusError, APITimeoutError, RateLimitError
 
 from src.APIs.groq import GroqAPI
-from src.APIs.nvidia import NVIDIA_URL, NvidiaAPI
 from src.APIs.openrouter import OpenRouterAPI
-from src.agent.extraction import extract_code as extract_any_format
 from src.mcp.client import MCPClient, MCPError
 from src.sandbox.result import ExecutionResult
-from structures import AttemptResult, MBPPTaskInput, ModelResponse
+from src.APIs.nvidia import NVIDIA_URL, NvidiaAPI
 from structures import SolutionOutput, StepMetrics
+from structures import AttemptResult, MBPPTaskInput, ModelResponse
+from src.agent.extraction import extract_code as extract_any_format
 
 MAX_ATTEMPTS = 10
 MAX_RATE_LIMIT_RETRIES = 2
