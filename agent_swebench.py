@@ -43,6 +43,12 @@ TASK_TIME_LIMIT_SECONDS = 900.0
 RESULT_WRITE_MARGIN_SECONDS = 3.0
 API_TIMEOUT_SECONDS = 150.0
 MCP_CONNECT_TIMEOUT_SECONDS = 150.0
+# Fenced Python blocks, and the one block that submits the current patch.
+CODE_BLOCK = re.compile(
+    r"^[ \t]*```(?:python|py)?[ \t]*\r?\n(.*?)^[ \t]*```(?:<end_code>)?[ \t]*\r?$",
+    re.MULTILINE | re.IGNORECASE | re.DOTALL)
+SUBMISSION = re.compile(r"final_answer\(\s*get_patch\(\)\s*\)")
+CHANGES_REPOSITORY = re.compile(r"\b(?:edit_file|run_command)\s*\(")
 ERROR_COLOR = "\033[31m"
 WARNING_COLOR = "\033[33m"
 RESET_COLOR = "\033[0m"
@@ -156,6 +162,18 @@ class MBPPRunner:
     def extract_code(text: str) -> tuple[str, str]:
         code = text.strip()
         feedback = ""
+        blocks = [block.strip() for block in CODE_BLOCK.findall(code)]
+        if len(blocks) > 1:
+            # Models often quote the fix in one block and submit in the last.
+            # Skipping a block that edits files would submit a partial patch.
+            if SUBMISSION.fullmatch(blocks[-1]) and not any(
+                    CHANGES_REPOSITORY.search(block) for block in blocks[:-1]):
+                return blocks[-1], ""
+            feedback = (
+                f"Your response had {len(blocks)} code blocks. Only the first one was "
+                "used and the others were ignored. Send one block per response. To "
+                "submit, send only final_answer(get_patch())."
+            )
         opening = re.search(r"^[ \t]*```(?:python|py)?[ \t]*\r?$", code, re.MULTILINE | re.IGNORECASE)
         if opening:
             block = code[opening.end():]
@@ -176,7 +194,8 @@ class MBPPRunner:
             found = None if opening else extract_any_format(text)
             if found and found.code:
                 return found.code, found.note
-            return "", f"No valid Python code found ({error.msg}). Return executable Python code."
+            return "", (f"No valid Python code found ({error.msg}). "
+                        f"Return executable Python code. {feedback}").rstrip()
 
         if not tree.body:
             return "", "No executable Python code found in the response."
@@ -378,6 +397,19 @@ class MBPPRunner:
             error=None if passed else output,
         )
 
+    def salvage_patch(self) -> str:
+        """Return the changes made so far when the agent stopped without submitting."""
+        remaining = START + TASK_TIME_LIMIT_SECONDS - RESULT_WRITE_MARGIN_SECONDS - perf_counter()
+        try:
+            result = self.mcp.call_tool("get_patch", {}, timeout=max(remaining, 1.0))
+        except MCPError as error:
+            print_diagnostic(f"Could not recover the patch: {error}")
+            return ""
+        if result.is_error or not result.text.startswith("diff --git "):
+            return ""
+        print_diagnostic("No final answer: saving the current changes.", WARNING_COLOR)
+        return result.text
+
     def agent_cycle(self) -> SolutionOutput:
         base_prompt = self.build_prompt()
         observations: list[str] = []
@@ -406,6 +438,8 @@ class MBPPRunner:
                 if attempt == self.max_iterations:
                     print_diagnostic("Max attempts reached. Exiting.")
 
+        if not passed:
+            solution = self.salvage_patch()
         return self.build_result(passed, solution, output)
 
 

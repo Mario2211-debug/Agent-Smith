@@ -7,7 +7,9 @@ from src.tools.executor import Executor
 
 TEST_TIMEOUT_SECONDS = 600
 COMMAND_TIMEOUT_SECONDS = 120
-MAX_TEST_OUTPUT_CHARS = 15_000
+# Below the sandbox's max_output_chars (10 000), which keeps the beginning and
+# would otherwise cut off the test summary at the end.
+MAX_TEST_OUTPUT_CHARS = 8_000
 EVAL_SCRIPT_PATH = "/tmp/agent_smith_eval.sh"
 
 
