@@ -124,6 +124,9 @@ class Guard:
                 name = node.attr
             elif isinstance(node, ast.Name):
                 name = node.id
+            elif isinstance(node, ast.Constant) and \
+                    isinstance(node.value, str):
+                name = node.value  # e.g. vars(type)['__subclasses__']
             if name in BLOCKED_ATTRIBUTES:
                 line = getattr(node, "lineno", "?")
                 raise SecurityViolation(

@@ -28,6 +28,7 @@ from pydantic import ValidationError
 from src.APIs.groq import GroqAPI
 from src.APIs.nvidia import NVIDIA_URL, NvidiaAPI
 from src.APIs.openrouter import OpenRouterAPI
+from src.agent.extraction import extract_code as extract_any_format
 from src.mcp.client import MCPClient, MCPError
 from src.sandbox.result import ExecutionResult
 from structures import AttemptResult, MBPPTaskInput, ModelResponse
@@ -157,6 +158,9 @@ class MBPPRunner:
             tree = ast.parse(code)
             compile(tree, "<model response>", "exec")
         except SyntaxError as error:
+            found = None if opening else extract_any_format(text)
+            if found and found.code:
+                return found.code, found.note
             return "", f"No valid Python code found ({error.msg}). Return executable Python code."
 
         if not tree.body:

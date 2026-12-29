@@ -2,6 +2,7 @@
 import os
 from openai import OpenAI
 
+from src.APIs import STOP_SEQUENCES
 from structures import ModelResponse
 
 
@@ -41,6 +42,7 @@ class OpenRouterAPI:
             model=self.model_name,
             messages=messages,
             temperature=0,
+            stop=STOP_SEQUENCES,
             extra_body={"reasoning": {"enabled": False}},
             max_completion_tokens=max_output_tokens,
             timeout=timeout,

@@ -5,15 +5,17 @@ Output format (one match per line)::
     /absolute/path_to_file.py:<line_number> <line_content>
 """
 
+import posixpath
 import re
 import shlex
-from typing import Optional
+from typing import Optional, Tuple
 
 from src.tools.executor import Executor
 
 MAX_MATCHES = 200
 _GREP_LINE = re.compile(r"^(.*?):(\d+):(.*)$")
 _IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+_WILDCARD = re.compile(r"[*?\[]")
 
 
 class SearchTools:
@@ -24,9 +26,34 @@ class SearchTools:
         self.executor = executor
 
     def search_code(self, pattern: str, file_pattern: str = "*") -> str:
-        """Search ``pattern`` (extended regex) in files matching the glob."""
-        return self._grep(["-E", "-e", pattern],
-                          file_pattern or "*", f"pattern '{pattern}'")
+        """Search ``pattern`` (extended regex) in the selected files.
+
+        ``file_pattern`` is a file name glob, a file or directory path, or
+        a path ending in a glob such as ``pkg/*.py``.
+        """
+        file_pattern = file_pattern or "*"
+        path, include = self._scope(file_pattern)
+        if self.executor.run(f"test -e {shlex.quote(path)}").exit_code != 0:
+            return (f"Error: '{file_pattern}' does not exist in the "
+                    "repository. Use list_files() to find the right path, or "
+                    "a file name glob such as '*.py'.")
+        return self._grep(["-E", "-e", pattern], include,
+                          f"pattern '{pattern}' in '{file_pattern}'", path)
+
+    def _scope(self, file_pattern: str) -> Tuple[str, str]:
+        """Split ``file_pattern`` into the path to search and a name glob."""
+        parts = file_pattern.rstrip("/").split("/")
+        fixed = next((index for index, part in enumerate(parts)
+                      if _WILDCARD.search(part)), len(parts))
+        path = self.executor.resolve_path(
+            posixpath.join(self.executor.root, "/".join(parts[:fixed])))
+        if fixed < len(parts):
+            return path, "*" if parts[-1] == "**" else parts[-1]
+        if self.executor.run(f"test -d {shlex.quote(path)}").exit_code == 0:
+            return path, "*"
+        if len(parts) == 1:  # a plain file name matches in any directory
+            return self.executor.root, file_pattern
+        return path, parts[-1]
 
     def search_function_or_class_definition_in_code(self, name: str) -> str:
         """Find ``def name`` / ``class name`` definitions in Python files."""
@@ -64,13 +91,14 @@ class SearchTools:
         skip = {"def", "class", "async", "return", "self", "import", "from"}
         return next((word for word in words if word not in skip), "")
 
-    def _grep(self, args: list, file_pattern: str, what: str) -> str:
+    def _grep(self, args: list, file_pattern: str, what: str,
+              path: Optional[str] = None) -> str:
         """Run grep recursively and format matches as ``path:line content``."""
         command = " ".join(
-            ["grep", "-rnI", "--exclude-dir=.git",
+            ["grep", "-rnHI", "--exclude-dir=.git",
              f"--include={shlex.quote(file_pattern)}",
              *[shlex.quote(arg) for arg in args],
-             shlex.quote(self.executor.root),
+             shlex.quote(path or self.executor.root),
              f"| head -n {MAX_MATCHES + 1}"])
         result = self.executor.run(command)
         if not result.stdout:

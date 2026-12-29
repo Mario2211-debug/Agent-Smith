@@ -2,6 +2,7 @@ import os
 
 from openai import OpenAI
 
+from src.APIs import STOP_SEQUENCES
 from structures import ModelResponse
 
 
@@ -50,6 +51,7 @@ class NvidiaAPI:
             model=self.model_name,
             messages=messages,
             temperature=0,
+            stop=STOP_SEQUENCES,
             reasoning_effort="low",
             max_tokens=max_output_tokens,
             timeout=timeout,

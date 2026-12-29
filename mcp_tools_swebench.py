@@ -60,8 +60,8 @@ def list_files(directory: Optional[str] = None, pattern: str = "*") -> str:
 @server.tool()
 def search_code(pattern: str, file_pattern: str = "*") -> str:
     """grep -E search in the repository. Output lines look like
-    '/abs/path.py:<line_number> <line_content>'. file_pattern filters files
-    by glob, e.g. '*.py'."""
+    '/abs/path.py:<line_number> <line_content>'. file_pattern selects files:
+    a name glob ('*.py'), a file or directory path, or both ('pkg/*.py')."""
     return SEARCH.search_code(pattern, file_pattern)
 
 
